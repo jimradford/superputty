@@ -170,7 +170,7 @@ namespace SuperPutty.Scp
             //fix: use the parameter "password"
             if (!string.IsNullOrEmpty(password) && SuperPuTTY.Settings.AllowPlainTextPuttyPasswordArg)
             {
-                sb.AppendFormat("-pw {0} ", password);
+                sb.AppendFormat("-pw {0} ", SuperPutty.Utils.PuttyStartInfo.QuoteArg(password));
             }
             
             if (!string.IsNullOrEmpty(session.ExtraArgs.ToString()))
@@ -242,7 +242,7 @@ namespace SuperPutty.Scp
             }
             if (!String.IsNullOrEmpty(password))
             {
-                sb.Append("-pw ").Append(password).Append(" ");
+                sb.Append("-pw ").Append(SuperPutty.Utils.PuttyStartInfo.QuoteArg(password)).Append(" ");
             }
             if (!string.IsNullOrEmpty(session.ExtraArgs.ToString()))
             {

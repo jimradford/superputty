@@ -81,14 +81,59 @@ namespace SuperPutty.Utils
             }
             else
             {
-                this.Args = MakeArgs(session, true);
+                // Expand env vars everywhere except in the password, then insert the quoted password
+                string args = MakeArgs(session, true);
+                args = args.Contains('%') ? TryParseEnvVars(args) : args;
+                this.Args = args.Replace(PasswordPlaceholder, QuoteArg(session.Password));
                 argsToLog = MakeArgs(session, false);
             }
 
-            // attempt to parse env vars
-            this.Args = this.Args.Contains('%') ? TryParseEnvVars(this.Args) : this.Args;
+            if (session.Proto == ConnectionProtocol.Cygterm || session.Proto == ConnectionProtocol.Mintty
+                || session.Proto == ConnectionProtocol.VNC || session.Proto == ConnectionProtocol.RDP
+                || session.Proto == ConnectionProtocol.WINCMD || session.Proto == ConnectionProtocol.PS)
+            {
+                // attempt to parse env vars
+                this.Args = this.Args.Contains('%') ? TryParseEnvVars(this.Args) : this.Args;
+            }
 
             Log.InfoFormat("Putty Args: '{0}'", argsToLog ?? this.Args);
+        }
+
+        // Marker substituted with the quoted password after env var expansion
+        private const string PasswordPlaceholder = "\u0001PUTTYPW\u0001";
+
+        /// <summary>
+        /// Quote a single argument for the Windows command line (CommandLineToArgvW rules)
+        /// </summary>
+        public static string QuoteArg(string arg)
+        {
+            if (arg == null) return "\"\"";
+            if (arg.Length > 0 && arg.IndexOfAny(new[] { ' ', '\t', '\n', '\v', '"' }) < 0)
+            {
+                return arg;
+            }
+
+            var sb = new System.Text.StringBuilder("\"");
+            int backslashes = 0;
+            foreach (char c in arg)
+            {
+                if (c == '\\')
+                {
+                    backslashes++;
+                }
+                else if (c == '"')
+                {
+                    sb.Append('\\', backslashes * 2 + 1).Append('"');
+                    backslashes = 0;
+                }
+                else
+                {
+                    sb.Append('\\', backslashes).Append(c);
+                    backslashes = 0;
+                }
+            }
+            sb.Append('\\', backslashes * 2).Append('"');
+            return sb.ToString();
         }
 
         static string MakeArgs(SessionData session, bool includePassword)
@@ -98,7 +143,7 @@ namespace SuperPutty.Utils
 
             string args = "-" + session.Proto.ToString().ToLower() + " ";
             args += !String.IsNullOrEmpty(session.Password) && session.Password.Length > 0 && SuperPuTTY.Settings.AllowPlainTextPuttyPasswordArg 
-                ? "-pw " + (includePassword ? session.Password : "XXXXX") + " " 
+                ? "-pw " + (includePassword ? PasswordPlaceholder : "XXXXX") + " " 
                 : "";
             args += "-P " + session.Port + " ";
             args += !String.IsNullOrEmpty(session.PuttySession) ? "-load \"" + session.PuttySession + "\" " : "";
