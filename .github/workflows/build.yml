@@ -1,0 +1,43 @@
+name: Build exe and msi
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: microsoft/setup-msbuild@v2
+
+      - uses: nuget/setup-nuget@v2
+
+      - name: Install WiX Toolset 3.x
+        run: choco install wixtoolset --no-progress -y
+
+      - name: Restore
+        run: nuget restore SuperPutty.sln
+
+      - name: Build SuperPutty.exe
+        run: msbuild SuperPutty\SuperPutty.csproj /p:Configuration=Release /p:Platform=AnyCPU /m
+
+      - name: Build MSI
+        run: msbuild SuperPuttyInstaller\SuperPuttyInstaller.wixproj /p:Configuration=Release /p:Platform=x86 /m
+
+      - name: Collect artifacts
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Path dist | Out-Null
+          Copy-Item -Recurse bin\Release dist\SuperPutty
+          Copy-Item SuperPuttyInstaller\bin\Release\*.msi dist\
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SuperPutty-exe
+          path: dist/SuperPutty
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SuperPutty-msi
+          path: dist/*.msi
