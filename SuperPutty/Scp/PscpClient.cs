@@ -240,7 +240,10 @@ namespace SuperPutty.Scp
             {
                 sb.Append("-load \"").Append(session.PuttySession).Append("\" ");
             }
-            if (!String.IsNullOrEmpty(password))
+            //only send the password if AllowPlainTextPuttyPasswordArg is checked
+            if (!String.IsNullOrEmpty(password) && !SuperPuTTY.Settings.AllowPlainTextPuttyPasswordArg)
+                Log.Warn("SuperPuTTY is set to NOT allow the use of the -pw <password> argument, this can be overriden in Tools -> Options -> GUI");
+            if (!String.IsNullOrEmpty(password) && SuperPuTTY.Settings.AllowPlainTextPuttyPasswordArg)
             {
                 sb.Append("-pw ").Append(SuperPutty.Utils.PuttyStartInfo.QuoteArg(password)).Append(" ");
             }
