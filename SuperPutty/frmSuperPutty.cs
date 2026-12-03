@@ -1825,7 +1825,17 @@ namespace SuperPutty
                                 MessageBoxDefaultButton.Button1,
                                 MessageBoxOptions.DefaultDesktopOnly) == DialogResult.Yes)
                             {
-                                Process.Start(latest.release_url);
+                                Uri releaseUri;
+                                if (Uri.TryCreate(latest.release_url, UriKind.Absolute, out releaseUri)
+                                    && releaseUri.Scheme == Uri.UriSchemeHttps
+                                    && releaseUri.Host.Equals("github.com", StringComparison.OrdinalIgnoreCase))
+                                {
+                                    Process.Start(releaseUri.AbsoluteUri);
+                                }
+                                else
+                                {
+                                    Log.Warn("Ignoring unexpected release url: " + latest.release_url);
+                                }
                             }
                         }
                         else
