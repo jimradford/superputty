@@ -19,11 +19,11 @@ jobs:
       - name: Restore
         run: nuget restore SuperPutty.sln
 
-      - name: Build SuperPutty.exe
-        run: msbuild SuperPutty\SuperPutty.csproj /p:Configuration=Release /p:Platform=AnyCPU /m
-
-      - name: Build MSI
-        run: msbuild SuperPuttyInstaller\SuperPuttyInstaller.wixproj /p:Configuration=Release /p:Platform=x86 /m
+      # Build through the solution so each project gets its mapped platform
+      # (SuperPutty = Any CPU, installer = x86). Building the wixproj directly
+      # with Platform=x86 breaks the SuperPutty project reference.
+      - name: Build SuperPutty.exe and MSI
+        run: msbuild SuperPutty.sln /t:SuperPutty /t:SuperPuttyInstaller /p:Configuration=Release "/p:Platform=Mixed Platforms" /m
 
       - name: Collect artifacts
         shell: pwsh
