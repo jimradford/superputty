@@ -19,7 +19,7 @@ namespace SuperPutty.Utils
                 Log.Warn("SuperPuTTY is set to NOT allow the use of the -pw <password> argument, this can be overriden in Tools -> Options -> GUI");
 
             // open filezilla with the session info (https://wiki.filezilla-project.org/Command-line_arguments_%28Client%29)
-            String pw = session.Password;
+            String pw = Uri.EscapeDataString(session.Password ?? "");
             String user = Uri.EscapeDataString(session.Username);
             String userPw =    !String.IsNullOrEmpty(user) ? (!String.IsNullOrEmpty(pw) && SuperPuTTY.Settings.AllowPlainTextPuttyPasswordArg ? user + ":" + pw      + "@" : user + "@") : "";
             String userPwLog = !String.IsNullOrEmpty(user) ? (!String.IsNullOrEmpty(pw) && SuperPuTTY.Settings.AllowPlainTextPuttyPasswordArg ? user + ":" + "XXXXX" + "@" : user + "@") : "";
