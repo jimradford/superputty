@@ -32,8 +32,18 @@ steps:
     configuration: '$(buildConfiguration)'
     msbuildArgs: '/p:RunWixToolsOutOfProc=true'
 
+- task: VSTestPlatformToolInstaller@1
+  displayName: 'Install VSTest platform'
+
 - task: VSTest@2
   inputs:
+    vsTestVersion: toolsInstaller
+    testSelector: 'testAssemblies'
+    testAssemblyVer2: |
+      **\SuperPuttyUnitTests.exe
+      !**\obj\**
+    searchFolder: '$(System.DefaultWorkingDirectory)'
+    testFiltercriteria: 'TestCategory!=NetworkTest'
     platform: '$(buildPlatform)'
     configuration: '$(buildConfiguration)'
 
