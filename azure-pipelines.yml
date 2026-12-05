@@ -32,7 +32,7 @@ steps:
     configuration: '$(buildConfiguration)'
     msbuildArgs: '/p:RunWixToolsOutOfProc=true'
 
-- task: VSTestPlatformToolInstaller@1
+- task: VisualStudioTestPlatformInstaller@1
   displayName: 'Install VSTest platform'
 
 - task: VSTest@2
