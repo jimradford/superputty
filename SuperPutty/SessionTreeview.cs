@@ -80,6 +80,7 @@ namespace SuperPutty
             this.Font = new System.Drawing.Font("Microsoft Sans Serif", 7.8F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
             InitializeComponent();
             this.treeView1.TreeViewNodeSorter = this;
+            this.treeView1.DragLeave += (s, e) => this.ClearDropIndicator();
             this.treeView1.HideSelection = false;
             if (SuperPuTTY.Images != null)
             {
@@ -329,6 +330,7 @@ namespace SuperPutty
                     session = (SessionData) ((SessionData) treeView1.SelectedNode.Tag).Clone();
                     session.SessionId = SuperPuTTY.MakeUniqueSessionId(session.SessionId);
                     session.SessionName = SessionData.GetSessionNameFromId(session.SessionId);
+                    session.SortOrder = 0;
                     nodeRef = treeView1.SelectedNode.Parent;
                     title = "Create New Session Like " + session.OldName;
                 }
@@ -784,13 +786,39 @@ namespace SuperPutty
         {
             TreeNode tx = x as TreeNode;
             TreeNode ty = y as TreeNode;
-            if (SuperPuTTY.Settings.SessiontreeShowFoldersFirst) { 
-                if (IsFolderNode(tx) && IsSessionNode(ty)) {
-                    return -1;
+
+            int rankX = GetSortRank(tx);
+            int rankY = GetSortRank(ty);
+            if (rankX != rankY)
+            {
+                return rankX.CompareTo(rankY);
+            }
+
+            if (IsManuallyOrdered(tx) && IsManuallyOrdered(ty))
+            {
+                int byOrder = ((SessionData)tx.Tag).SortOrder.CompareTo(((SessionData)ty.Tag).SortOrder);
+                if (byOrder != 0)
+                {
+                    return byOrder;
                 }
             }
             return string.Compare(tx.Text, ty.Text);
+        }
 
+        private static bool IsManuallyOrdered(TreeNode node)
+        {
+            SessionData session = node.Tag as SessionData;
+            return session != null && session.SortOrder > 0;
+        }
+
+        // Manually ordered sessions come first (after folders, if folders are listed first); everything else is alphabetical.
+        private int GetSortRank(TreeNode node)
+        {
+            if (SuperPuTTY.Settings.SessiontreeShowFoldersFirst)
+            {
+                return IsFolderNode(node) ? 0 : (IsManuallyOrdered(node) ? 1 : 2);
+            }
+            return IsManuallyOrdered(node) ? 0 : 1;
         }
 
         void ResortNodes()
@@ -897,16 +925,68 @@ namespace SuperPutty
                 pt = tree.PointToClient(pt);
 
                 TreeNode node = tree.GetNodeAt(pt);
+                bool showIndicator = false;
                 // Is the mouse over a valid node?
                 if (node != null && node != nodePayload && nodePayload.Nodes.Find(node.Text, true).Length == 0)
                 {
-                    tree.SelectedNode = node;
-                    // folder that is not the same parent and new node name is not already present
-                    if (IsFolderNode(node) && node != nodePayload.Parent && !node.Nodes.ContainsKey(nodePayload.Text))
+                    if (IsSessionNode(node))
                     {
-                        e.Effect = DragDropEffects.Copy;
+                        // session onto session: reorder among siblings (or move into that folder and position)
+                        if (IsSessionNode(nodePayload) &&
+                            (node.Parent == nodePayload.Parent || !node.Parent.Nodes.ContainsKey(nodePayload.Text)))
+                        {
+                            e.Effect = DragDropEffects.Copy;
+                            showIndicator = true;
+                            ShowDropIndicator(tree, node, IsDropAfter(node, pt));
+                        }
+                    }
+                    else
+                    {
+                        tree.SelectedNode = node;
+                        // folder that is not the same parent and new node name is not already present
+                        if (node != nodePayload.Parent && !node.Nodes.ContainsKey(nodePayload.Text))
+                        {
+                            e.Effect = DragDropEffects.Copy;
+                        }
                     }
                 }
+                if (!showIndicator)
+                {
+                    ClearDropIndicator();
+                }
+            }
+        }
+
+        private int dropIndicatorY = -1;
+
+        private static bool IsDropAfter(TreeNode node, Point clientPoint)
+        {
+            return clientPoint.Y >= node.Bounds.Top + node.Bounds.Height / 2;
+        }
+
+        private void ShowDropIndicator(TreeView tree, TreeNode node, bool after)
+        {
+            Rectangle bounds = node.Bounds;
+            int y = after ? bounds.Bottom - 1 : bounds.Top;
+            if (y == this.dropIndicatorY)
+            {
+                return;
+            }
+            tree.Refresh();
+            using (Graphics g = tree.CreateGraphics())
+            using (Pen pen = new Pen(SystemColors.Highlight, 2))
+            {
+                g.DrawLine(pen, bounds.Left, y, tree.ClientSize.Width - 4, y);
+            }
+            this.dropIndicatorY = y;
+        }
+
+        private void ClearDropIndicator()
+        {
+            if (this.dropIndicatorY != -1)
+            {
+                this.dropIndicatorY = -1;
+                this.treeView1.Refresh();
             }
         }
 
@@ -924,7 +1004,18 @@ namespace SuperPutty
             // Get the node underneath the mouse.
             TreeNode node = tree.GetNodeAt(pt);
 
-            if (IsFolderNode(node))
+            this.dropIndicatorY = -1;
+
+            if (IsSessionNode(node))
+            {
+                TreeNode payload = (TreeNode)e.Data.GetData(typeof(TreeNode));
+                if (payload != null && IsSessionNode(payload) && payload != node)
+                {
+                    ReorderSessionNode(payload, node, IsDropAfter(node, pt));
+                }
+                tree.Invalidate();
+            }
+            else if (IsFolderNode(node))
             {
                 Log.DebugFormat("Drag drop");
 
@@ -943,6 +1034,11 @@ namespace SuperPutty
                 // add new
                 node.Nodes.Add(nodeNew);
                 UpdateSessionId(nodeNew, (SessionData)nodeNew.Tag); //
+                if (IsSessionNode(nodeNew))
+                {
+                    // moved into a different folder: drop manual position, it no longer applies there
+                    ((SessionData)nodeNew.Tag).SortOrder = 0;
+                }
 
                 // If this a folder, reset it's childrens sessionIds
                 if (IsFolderNode(nodeNew))
@@ -962,6 +1058,46 @@ namespace SuperPutty
                 timerDelayedSave.Start();
                 //SuperPuTTY.SaveSessions();
             }
+        }
+
+        /// <summary>
+        /// Places a session node before/after a target session node, moving it into the target's folder if needed,
+        /// and persists the resulting order for all session siblings in that folder.
+        /// </summary>
+        private void ReorderSessionNode(TreeNode payload, TreeNode target, bool after)
+        {
+            TreeNode parent = target.Parent;
+            TreeNode moved = payload;
+
+            if (payload.Parent != parent)
+            {
+                if (parent.Nodes.ContainsKey(payload.Text))
+                {
+                    return;
+                }
+                moved = (TreeNode)payload.Clone();
+                payload.Remove();
+                parent.Nodes.Add(moved);
+                UpdateSessionId(moved, (SessionData)moved.Tag);
+            }
+
+            List<TreeNode> siblings = parent.Nodes.Cast<TreeNode>()
+                .Where(n => IsSessionNode(n) && n != moved)
+                .ToList();
+            int index = siblings.IndexOf(target) + (after ? 1 : 0);
+            siblings.Insert(index, moved);
+
+            for (int i = 0; i < siblings.Count; i++)
+            {
+                ((SessionData)siblings[i].Tag).SortOrder = i + 1;
+            }
+
+            ResortNodes();
+            parent.Expand();
+            this.treeView1.SelectedNode = moved;
+
+            timerDelayedSave.Stop();
+            timerDelayedSave.Start();
         }
 
         #endregion

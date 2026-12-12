@@ -87,6 +87,12 @@ namespace SuperPutty.Data
         }
         internal string OldSessionId { get; set; }
 
+        /// <summary>Manual position of the session among its siblings in the session tree. 0 means not manually ordered.</summary>
+        [XmlAttribute]
+        [DefaultValue(0)]
+        [Browsable(false)]
+        public int SortOrder { get; set; }
+
         private string _OldName;
         [XmlIgnore]
         [Browsable(false)]

@@ -1,3 +1,13 @@
+1.5.0.1
+ - Fix modifier key up is not detected sometimes @dofuuz
+ - Update License Dates and Release Notes, 1.5.0.0 Release
+ - New Operating System Icons @jlanzarotta
+ - Migrate from packages.conf to PackageReference for nuget libraries
+ - Catch specific exception when unable to create IPC channel
+ - Included link in about box to comply with image license for new icons
+ - Note Field @jlanzarotta
+ - Updated scripting language to include private prompt command and impl… @Reorso
+ - Updated Nugets for vulnerable packages: log3net and ssh.net
 1.5.0
  - Minor changes Fixes version issue with SuperPuTTY Update Checker Fixes Issues #887, #888, #889
  - Children attach improvement by @vityank in https://github.com/jimradford/superputty/pull/851
