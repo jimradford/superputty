@@ -148,14 +148,21 @@ namespace SuperPutty
                     if (fe.Name == "..")
                     {
                         // strip off last path part (not handling escaped / case...)
-                        int idx = m_Path.LastIndexOf('/');
-                        if (idx != -1)
+                        if (!String.IsNullOrEmpty(m_Path) && m_Path != "/" && m_Path != ".")
                         {
-                            m_Path = m_Path.Substring(0, idx);
-                        }
-                        else
-                        {
-                            m_Path += "/" + fe.Name;
+                            int idx = m_Path.LastIndexOf('/');
+                            if (idx > 0)
+                            {
+                                m_Path = m_Path.Substring(0, idx);
+                            }
+                            else if (idx == 0)
+                            {
+                                m_Path = "/";
+                            }
+                            else
+                            {
+                                m_Path = ".";
+                            }
                         }
                     }
                     else

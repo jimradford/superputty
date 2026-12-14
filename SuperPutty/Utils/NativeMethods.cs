@@ -28,7 +28,8 @@ namespace SuperPutty.Utils
 
         public const int
             VK_CONTROL = 0x11,
-            VK_SHIFT = 0x10;
+            VK_SHIFT = 0x10,
+            VK_MENU = 0x12;
 
         public const int
             SC_MAXIMIZE = 0xF030,

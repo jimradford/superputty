@@ -146,6 +146,10 @@ namespace SuperPutty
         /// </summary>
         void LoadSessions()
         {
+            foreach (TreeNode node in treeView1.Nodes)
+            {
+                DetachSessionHandlers(node);
+            }
             treeView1.Nodes.Clear();
 
             this.nodeRoot = treeView1.Nodes.Add("root", "PuTTY Sessions", ImageKeyFolder, ImageKeyFolder);
@@ -156,6 +160,21 @@ namespace SuperPutty
                 TryAddSessionNode(session);
             }
             ResortNodes();
+        }
+
+        // detach property handlers from nodes that are being removed/reloaded
+        private void DetachSessionHandlers(TreeNode node)
+        {
+            SessionData session = node.Tag as SessionData;
+            if (session != null)
+            {
+                session.OnPropertyChanged -= SessionPropertyChanged;
+                session.OnPropertyChanging -= SessionPropertyChanging;
+            }
+            foreach (TreeNode child in node.Nodes)
+            {
+                DetachSessionHandlers(child);
+            }
         }
 
         private void TryAddSessionNode(SessionData session)
@@ -271,6 +290,7 @@ namespace SuperPutty
 
                 foreach (TreeNode node in nodesToRemove)
                 {
+                    DetachSessionHandlers(node);
                     node.Remove();
                 }
             }
@@ -437,6 +457,7 @@ namespace SuperPutty
             if (MessageBox.Show("Are you sure you want to delete " + session.SessionName + "?", "Delete Session?", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
             {
                 //session.RegistryRemove(session.SessionName);
+                DetachSessionHandlers(treeView1.SelectedNode);
                 treeView1.SelectedNode.Remove();
                 SuperPuTTY.RemoveSession(session.SessionId);
                 SuperPuTTY.SaveSessions();
@@ -580,6 +601,7 @@ namespace SuperPutty
                         {
                             SuperPuTTY.RemoveSession(session.SessionId);
                         }
+                        DetachSessionHandlers(node);
                         node.Remove();
                         SuperPuTTY.ReportStatus("Removed Folder, {0} and {1} sessions", node.Text, sessions.Count);
                         SuperPuTTY.SaveSessions();
@@ -587,6 +609,7 @@ namespace SuperPutty
                 }
                 else
                 {
+                    DetachSessionHandlers(node);
                     node.Remove();
                     SuperPuTTY.ReportStatus("Removed Folder, {0}", node.Text);
                 }
@@ -662,10 +685,10 @@ namespace SuperPutty
                     addedNode.ImageKey = session.ImageKey;
                     addedNode.SelectedImageKey = session.ImageKey;
                 }
-            }
 
-            session.OnPropertyChanged += SessionPropertyChanged;
-            session.OnPropertyChanging += SessionPropertyChanging;
+                session.OnPropertyChanged += SessionPropertyChanged;
+                session.OnPropertyChanging += SessionPropertyChanging;
+            }
 
             return addedNode;
         }
@@ -1044,11 +1067,7 @@ namespace SuperPutty
                 if (IsFolderNode(nodeNew))
                 {
                     resetFoldersChildrenPaths(nodeNew);
-                    
                 }
-
-                // remove old
-                nodePayload.Remove();
 
                 // Show the newly added node if it is not already visible.
                 node.Expand();
@@ -1104,11 +1123,8 @@ namespace SuperPutty
 
         public void resetFoldersChildrenPaths(TreeNode nodePayload)
         {
-            // Reset folders children nodes sessionId (path)
-            foreach (TreeNode node in nodePayload.Nodes)
-            {
-                UpdateSessionId(node, (SessionData)node.Tag);
-            }
+            // reset sessionId for all children, including nested folders
+            UpdateSessionId(nodePayload);
         }
 
         private void timerDelayedSave_Tick(object sender, EventArgs e)

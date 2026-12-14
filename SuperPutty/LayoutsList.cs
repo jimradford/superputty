@@ -130,6 +130,10 @@ namespace SuperPutty
 
         bool ValidateLayoutName(string name, out string error)
         {
+            if (!Utils.SecurityHelper.IsValidLayoutName(name, out error))
+            {
+                return false;
+            }
             LayoutData layout = SuperPuTTY.FindLayout(name);
             if (layout != null)
             {

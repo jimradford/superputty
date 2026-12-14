@@ -160,10 +160,24 @@ namespace SuperPutty
                 LayoutData existing = FindLayout(newName);
                 if (existing == null)
                 {
+                    string nameError;
+                    if (!SecurityHelper.IsValidLayoutName(newName, out nameError))
+                    {
+                        throw new ArgumentException(nameError);
+                    }
                     Log.InfoFormat($"Renaming layout: {layout.Name} -> {newName}");
-                    // rename layout and file
+                    // rename layout and file (must stay inside the layouts dir)
                     string fileOld = layout.FilePath;
-                    string fileNew = Path.Combine(Path.GetDirectoryName(layout.FilePath), newName) + ".xml";
+                    string dir = Path.GetDirectoryName(layout.FilePath);
+                    string dirFull = Path.GetFullPath(dir);
+                    string safeName = Path.GetFileName(newName);
+                    string fileNew = Path.GetFullPath(Path.Combine(dirFull, safeName + ".xml"));
+                    string dirPrefix = dirFull.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+                        + Path.DirectorySeparatorChar;
+                    if (!fileNew.StartsWith(dirPrefix, StringComparison.OrdinalIgnoreCase))
+                    {
+                        throw new ArgumentException("Invalid layout name");
+                    }
                     File.Move(fileOld, fileNew);
                     layout.Name = newName;
                     layout.FilePath = fileNew;
@@ -250,13 +264,15 @@ namespace SuperPutty
         public static void LoadLayoutInNewInstance(LayoutData layout)
         {
             ReportStatus($"Starting new instance with layout, {layout.Name}");
-            Process.Start(Assembly.GetExecutingAssembly().Location, "-layout \"" + layout.Name + "\"");
+            string args = "-layout " + SecurityHelper.QuoteChecked(layout.Name, "layout name");
+            Process.Start(Assembly.GetExecutingAssembly().Location, args);
         }
 
         public static void LoadSessionInNewInstance(string sessionId)
         {
             ReportStatus($"Starting session in new instance, {sessionId}");
-            Process.Start(Assembly.GetExecutingAssembly().Location, "-session \"" + sessionId + "\"");
+            string args = "-session " + SecurityHelper.QuoteChecked(sessionId, "session id");
+            Process.Start(Assembly.GetExecutingAssembly().Location, args);
         }
 
         public static void SetLayoutAsDefault(string layoutName)
@@ -470,38 +486,7 @@ namespace SuperPutty
 
                     if (!string.IsNullOrWhiteSpace(session.SPSLFileName))
                     {
-                        string fileName = session.SPSLFileName;
-                        string script = string.Empty;
-
-                        if(Regex.IsMatch(fileName, @"^https?:\/\/", RegexOptions.IgnoreCase))
-                        {
-                            try
-                            {
-                                HttpWebRequest req = WebRequest.CreateHttp(fileName);
-                                var response = req.GetResponse();
-                                using (var stream = new StreamReader(response.GetResponseStream()))
-                                {
-                                    script = stream.ReadToEnd();
-                                }
-                            }
-                            catch(Exception)
-                            {
-                                script = String.Empty;
-                            }
-                        }
-                        else
-                        {
-                            if (fileName.StartsWith("file://", StringComparison.OrdinalIgnoreCase))
-                            {
-                                fileName = fileName.Substring("file://".Length);
-                            }
-
-                            if (File.Exists(fileName))
-                            {
-                                script = File.ReadAllText(fileName);
-                            }
-                        }
-
+                        string script = SpslScriptLoader.LoadAndConfirm(session.SPSLFileName);
                         if (!String.IsNullOrEmpty(script))
                         {
                             ExecuteScriptEventArgs scriptArgs = new ExecuteScriptEventArgs() { Script = script, Handle = panel.AppPanel.AppWindowHandle };
@@ -511,6 +496,10 @@ namespace SuperPutty
                 } catch (InvalidOperationException ex)
                 {
                     MessageBox.Show("Error trying to create session " + ex.Message, "Failed to create session panel", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                }
+                catch (ArgumentException ex)
+                {
+                    MessageBox.Show("Error trying to create session: " + ex.Message, "Failed to create session panel", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 }
             }
             return panel;
@@ -528,13 +517,17 @@ namespace SuperPutty
         public static void OpenScpSession(SessionData session)
         {
             Log.InfoFormat("Opening scp session, id={0}", session == null ? "" : session.SessionId);
-            if (!IsScpEnabled)
+            if (session == null)
+            {
+                Log.Warn("Could not open null session");
+            }
+            else if (!IsScpEnabled)
             {
                 ReportStatus($"Could not open session, pscp not found: {session.SessionId} [SCP]");
             }
-            else if (session != null)
+            else
             {
-                var homePrefix = session.Username.ToLower().Equals("root") ? Settings.PscpRootHomePrefix : Settings.PscpHomePrefix;
+                var homePrefix = string.Equals(session.Username, "root", StringComparison.OrdinalIgnoreCase) ? Settings.PscpRootHomePrefix : Settings.PscpHomePrefix;
                 PscpBrowserPanel panel = new PscpBrowserPanel(
                     session, new PscpOptions { PscpLocation = Settings.PscpExe, PscpHomePrefix = homePrefix });
                 ApplyDockRestrictions(panel);
@@ -542,10 +535,6 @@ namespace SuperPutty
                 panel.Show(MainForm.DockPanel, session.LastDockstate);
 
                 ReportStatus($"Opened session: {session.SessionId} [SCP]");
-            }
-            else
-            {
-                Log.Warn("Could not open null session");
             }
         }
 
@@ -573,7 +562,7 @@ namespace SuperPutty
 
             if (Settings.DockingRestrictFloatingWindows)
             {
-                panel.DockAreas = panel.DockAreas ^ DockAreas.Float;
+                panel.DockAreas = panel.DockAreas & ~DockAreas.Float;
             }
         }
 

@@ -59,14 +59,14 @@ namespace SuperPutty.Utils
             }
             catch (Exception ex)
             {
-                Log.Error(string.Format("Error parsing args [{0}]", String.Join(" ", args)), ex);
+                Log.Error(string.Format("Error parsing args [{0}]", RedactSecrets(String.Join(" ", args))), ex);
                 this.IsValid = false;
             }
         }
 
         void Parse(string[] args)
         {
-            Log.InfoFormat("CommandLine: [{0}]", String.Join(" ", args));
+            Log.InfoFormat("CommandLine: [{0}]", RedactSecrets(String.Join(" ", args)));
             Queue<string> queue = new Queue<string>(args);
             string arg = null;
             while(queue.Count > 0)
@@ -182,6 +182,32 @@ namespace SuperPutty.Utils
                 }
             }
             return allCommands;
+        }
+
+        /// <summary>Hide passwords and credentials in a command line before logging it</summary>
+        public static String RedactSecrets(String commandLine)
+        {
+            if (String.IsNullOrEmpty(commandLine))
+            {
+                return commandLine;
+            }
+
+            // -pw value, -pw=value, -pw:value and -pwfile value
+            string redacted = Regex.Replace(
+                commandLine,
+                @"(?i)(-pw(?:file)?[=:\s])(?:\""[^\""]*\""|[^\""\s]+)",
+                "${1}XXXXX");
+            // -password=value / -password value
+            redacted = Regex.Replace(
+                redacted,
+                @"(?i)(-password[=:\s]+)(?:\""[^\""]*\""|[^\""\s]+)",
+                "${1}XXXXX");
+            // user:password@host in URIs
+            redacted = Regex.Replace(
+                redacted,
+                @"(?i)([a-z][a-z0-9+.\-]*://[^/\s:@]+:)[^@\s/]+(@)",
+                "${1}XXXXX${2}");
+            return redacted;
         }
 
         public SessionDataStartInfo ToSessionStartInfo()

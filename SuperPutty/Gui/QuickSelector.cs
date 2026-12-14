@@ -10,7 +10,7 @@ namespace SuperPutty.Gui
     public partial class QuickSelector : Form
     {
         private static readonly ILog Log = LogManager.GetLogger(typeof(QuickSelector));
-        private static char[] sanitizeChars = { '*', '[', ',' };
+        private static char[] sanitizeChars = { '*', '%', '[', ']', ',' };
         private static char[] splitChars = { ' ', '.', '*' };
 
         public QuickSelector()
@@ -83,7 +83,9 @@ namespace SuperPutty.Gui
 
         string tokenSanitize(string token)
         {
-            return sanitizeChars.Aggregate(token, (current, sanitizeChar) => current.Replace(Convert.ToString(sanitizeChar), ""));
+            string cleaned = sanitizeChars.Aggregate(token, (current, sanitizeChar) => current.Replace(Convert.ToString(sanitizeChar), ""));
+            // double up single quotes for the row filter
+            return cleaned.Replace("'", "''");
         }
 
         protected override void OnFormClosed(FormClosedEventArgs e)
@@ -110,7 +112,8 @@ namespace SuperPutty.Gui
                 case Keys.Down:
                     // focus grid and move selection down by 1 row if possible
                     this.dataGridViewData.Focus();
-                    if (this.dataGridViewData.SelectedRows[0].Index == 0)
+                    if (this.dataGridViewData.SelectedRows.Count > 0 &&
+                        this.dataGridViewData.SelectedRows[0].Index == 0)
                     {
                         if (this.dataGridViewData.Rows.Count > 1)
                         {

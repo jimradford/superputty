@@ -133,12 +133,17 @@ namespace SuperPutty.Gui
             DataGridViewAdvancedBorderStyle advancedBorderStyle,
             DataGridViewPaintParts paintParts)
         {
-            if (Convert.ToInt16(value) == 0 || value == null)
+            // value can be null/DBNull before the first progress update
+            if (value == null || value == DBNull.Value)
             {
                 value = 0;
             }
 
-            int progressVal = Convert.ToInt32(value);
+            int progressVal;
+            if (!Int32.TryParse(value.ToString(), out progressVal))
+            {
+                progressVal = 0;
+            }
 
             float percentage = (float)progressVal / 100.0f; // Need to convert to float before division; otherwise C# returns int which is 0 for anything but 100%.
             Brush backColorBrush = new SolidBrush(cellStyle.BackColor);
@@ -208,9 +213,9 @@ namespace SuperPutty.Gui
             {
                 //if percentage is negative, we don't want to draw progress bar
                 //wa want only text
-                if (this.DataGridView.CurrentRow.Index == rowIndex)
+                if (this.DataGridView.CurrentRow != null && this.DataGridView.CurrentRow.Index == rowIndex)
                 {
-                    g.DrawString(progressVal.ToString() + "%", cellStyle.Font, new SolidBrush(cellStyle.SelectionForeColor), posX, posX);
+                    g.DrawString(progressVal.ToString() + "%", cellStyle.Font, new SolidBrush(cellStyle.SelectionForeColor), posX, posY);
                 }
                 else
                 {

@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Linq;
+using System.Text;
 using SuperPutty.Data;
 using log4net;
 using System.Diagnostics;
@@ -85,36 +86,54 @@ namespace SuperPutty.Utils
                 argsToLog = MakeArgs(session, false);
             }
 
-            // attempt to parse env vars
-            this.Args = this.Args.Contains('%') ? TryParseEnvVars(this.Args) : this.Args;
-
-            Log.InfoFormat("Putty Args: '{0}'", argsToLog ?? this.Args);
+            Log.InfoFormat("Putty Args: '{0}'", CommandLineOptions.RedactSecrets(argsToLog ?? this.Args));
         }
 
         static string MakeArgs(SessionData session, bool includePassword)
         {
-            if (!String.IsNullOrEmpty(session.Password) && includePassword && !SuperPuTTY.Settings.AllowPlainTextPuttyPasswordArg)
+            bool hasPassword = !String.IsNullOrEmpty(session.Password) && session.Password.Length > 0;
+            if (hasPassword && includePassword && !SuperPuTTY.Settings.AllowPlainTextPuttyPasswordArg)
                 Log.Warn("SuperPuTTY is set to NOT allow the use of the -pw <password> argument, this can be overriden in Tools -> Options -> GUI");
 
-            string args = "-" + session.Proto.ToString().ToLower() + " ";
-            args += !String.IsNullOrEmpty(session.Password) && session.Password.Length > 0 && SuperPuTTY.Settings.AllowPlainTextPuttyPasswordArg 
-                ? "-pw " + (includePassword ? session.Password : "XXXXX") + " " 
-                : "";
-            args += "-P " + session.Port + " ";
-            args += !String.IsNullOrEmpty(session.PuttySession) ? "-load \"" + session.PuttySession + "\" " : "";
+            StringBuilder args = new StringBuilder();
+            args.Append("-").Append(session.Proto.ToString().ToLower()).Append(" ");
 
-            args += !String.IsNullOrEmpty(SuperPuTTY.Settings.PuttyDefaultParameters) ? SuperPuTTY.Settings.PuttyDefaultParameters + " " : "";
+            if (hasPassword && includePassword && SuperPuTTY.Settings.AllowPlainTextPuttyPasswordArg)
+            {
+                args.Append("-pw ").Append(SecurityHelper.Quote(session.Password)).Append(" ");
+            }
+
+            args.Append("-P ").Append(session.Port).Append(" ");
+
+            if (!String.IsNullOrEmpty(session.PuttySession))
+            {
+                args.Append("-load ").Append(SecurityHelper.QuoteChecked(session.PuttySession, "PuttySession")).Append(" ");
+            }
+
+            if (!String.IsNullOrEmpty(SuperPuTTY.Settings.PuttyDefaultParameters))
+            {
+                args.Append(TryParseEnvVars(SuperPuTTY.Settings.PuttyDefaultParameters)).Append(" ");
+            }
 
             //If extra args contains the password, delete it (it's in session.password)
-            string extraArgs = CommandLineOptions.replacePassword(session.ExtraArgs,"");            
-            args += !String.IsNullOrEmpty(extraArgs) ? extraArgs + " " : "";
-            args += !String.IsNullOrEmpty(session.Username) && session.Username.Length > 0 ? " -l " + session.Username + " " : "";
-            args += session.Host;
+            string extraArgs = CommandLineOptions.replacePassword(session.ExtraArgs, "");
+            if (!String.IsNullOrEmpty(extraArgs))
+            {
+                SecurityHelper.EnsureNoControlCharacters(extraArgs, "ExtraArgs");
+                args.Append(TryParseEnvVars(extraArgs)).Append(" ");
+            }
 
-            return args;
+            if (!String.IsNullOrEmpty(session.Username))
+            {
+                args.Append("-l ").Append(SecurityHelper.Quote(SecurityHelper.ValidateUsername(session.Username))).Append(" ");
+            }
+
+            args.Append(SecurityHelper.Quote(SecurityHelper.ValidateHost(session.Host)));
+
+            return args.ToString();
         }
 
-        static string TryParseEnvVars(string args)
+        internal static string TryParseEnvVars(string args)
         {
             string result = args;
             try

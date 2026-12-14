@@ -7,9 +7,37 @@ namespace SuperPutty.Utils
     #region WindowActivator
     public abstract class WindowActivator
     {
+        private static readonly ILog StaticLog = LogManager.GetLogger(typeof(WindowActivator));
+
         protected ILog Log { get { return LogManager.GetLogger(this.GetType()); } }
 
         public abstract void ActivateForm(Form form, DesktopWindow window, IntPtr hwnd);
+
+        /// <summary>Create a built in window activator from its type name</summary>
+        public static WindowActivator Create(string typeName)
+        {
+            string shortName = String.IsNullOrEmpty(typeName)
+                ? String.Empty
+                : typeName.Substring(typeName.LastIndexOf('.') + 1);
+
+            switch (shortName)
+            {
+                case "BringToFrontActivator": return new BringToFrontActivator();
+                case "TopMostActivator": return new TopMostActivator();
+                case "SetFGWindowActivator": return new SetFGWindowActivator();
+                case "RestoreWindowActivator": return new RestoreWindowActivator();
+                case "SetFGAttachThreadWindowActivator": return new SetFGAttachThreadWindowActivator();
+                case "CombinedWindowActivator": return new CombinedWindowActivator();
+                case "ShowWindowWindowActivator": return new ShowWindowWindowActivator();
+                case "KeyEventWindowActivator": return new KeyEventWindowActivator();
+                default:
+                    if (!String.IsNullOrEmpty(typeName))
+                    {
+                        StaticLog.WarnFormat("Unknown WindowActivator type '{0}', using default", typeName);
+                    }
+                    return new KeyEventWindowActivator();
+            }
+        }
     } 
 	#endregion
 

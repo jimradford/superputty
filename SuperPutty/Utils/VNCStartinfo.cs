@@ -46,12 +46,25 @@ namespace SuperPutty.Utils
                 this.Args += "-port=" + session.Port.ToString() + " ";
 
             if (!String.IsNullOrEmpty(session.Password))
-                this.Args += "-password=\"" + session.Password + "\" ";
+            {
+                if (SuperPuTTY.Settings.AllowPlainTextPuttyPasswordArg)
+                {
+                    this.Args += "-password=" + SecurityHelper.Quote(session.Password) + " ";
+                }
+                else
+                {
+                    Log.Warn("SuperPuTTY is set to NOT allow plain text password arguments; VNC password argument omitted");
+                }
+            }
 
             if (!String.IsNullOrEmpty(session.ExtraArgs))
-                this.Args += session.ExtraArgs + " ";
+            {
+                SecurityHelper.EnsureNoControlCharacters(session.ExtraArgs, "ExtraArgs");
+                string extraArgs = PuttyStartInfo.TryParseEnvVars(session.ExtraArgs);
+                this.Args += extraArgs + " ";
+            }
 
-            this.Args += "\"" + session.Host + "\"";
+            this.Args += SecurityHelper.Quote(SecurityHelper.ValidateHost(session.Host));
 
             this.StartingDir = "%userprofile%\\Desktop";
         }

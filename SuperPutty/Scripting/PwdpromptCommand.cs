@@ -17,20 +17,18 @@ namespace SuperPuTTY.Scripting
         /// <returns>A string containing commands to send with variables replaced with a carriage return sent at the end</returns>
         internal static CommandData PrivatePromptHandler(string arg)
         {
-            String result;
-            frmPrivatePrompt testDialog = new frmPrivatePrompt("Insert your password");
-            if (testDialog.ShowDialog() == DialogResult.OK)
+            string title = String.IsNullOrEmpty(arg) ? "Insert your password" : arg;
+            using (frmPrivatePrompt testDialog = new frmPrivatePrompt(title))
             {
-                result = testDialog.GetResult();
+                if (testDialog.ShowDialog() != DialogResult.OK)
+                {
+                    // nothing to send if the user cancelled
+                    return null;
+                }
+                string result = testDialog.GetResult();
+                CommandData data = new CommandData(result, new KeyEventArgs(Keys.Enter), TimeSpan.FromMilliseconds(50));
+                return data;
             }
-            else
-            {
-                result = "Cancelled";
-            }
-            testDialog.Dispose();
-            
-            CommandData data = new CommandData(result, new KeyEventArgs(Keys.Enter), TimeSpan.FromMilliseconds(50));
-            return data;
         }
     }
 }

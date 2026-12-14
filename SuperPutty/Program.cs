@@ -63,7 +63,7 @@ namespace SuperPutty
             if ((EnforceSingleInstance  || SuperPuTTY.Settings.SingleInstanceMode) && !SuperPuTTY.IsFirstRun && !onlyInstance)
             {
                 SingleInstanceHelper.LaunchInExistingInstance(args);
-                Log.InfoFormat("Sent Command to Existing Instance: [{0}]", String.Join(" ", args));
+                Log.InfoFormat("Sent Command to Existing Instance: [{0}]", CommandLineOptions.RedactSecrets(String.Join(" ", args)));
                 Environment.Exit(0);
             }
 

@@ -92,7 +92,7 @@ DesignerSerializationVisibility(DesignerSerializationVisibility.Visible)]
             // setup up the hook to watch for all EVENT_SYSTEM_FOREGROUND events system wide
 
             string typeName = string.IsNullOrEmpty(SuperPuTTY.Settings.WindowActivator) ? ActivatorTypeName : SuperPuTTY.Settings.WindowActivator;
-            this.m_windowActivator = (WindowActivator)Activator.CreateInstance(Type.GetType(typeName));
+            this.m_windowActivator = WindowActivator.Create(typeName);
             //this.m_windowActivator = new SetFGCombinedWindowActivator();
             SuperPuTTY.Settings.SettingsSaving += Settings_SettingsSaving;
             SuperPuTTY.WindowEvents.SystemSwitch += new EventHandler<GlobalWindowEventArgs>(OnSystemSwitch);

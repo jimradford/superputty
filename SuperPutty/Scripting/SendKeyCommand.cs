@@ -20,6 +20,7 @@
  */
 
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Windows.Forms;
 using SuperPutty.Utils;
@@ -95,25 +96,31 @@ namespace SuperPuTTY.Scripting
             new KeywordVk("DIVIDE",      (int)Keys.Divide),
             new KeywordVk("+",           (int)Keys.Add),
             new KeywordVk("%",           (int)(Keys.D5 | Keys.Shift)),
-            new KeywordVk("^",           (int)(Keys.D6 | Keys.Shift))
+            new KeywordVk("^",           (int)(Keys.D6 | Keys.Shift)),
+            new KeywordVk("{",           (int)Keys.OemOpenBrackets),
+            new KeywordVk("}",           (int)Keys.OemCloseBrackets)
         };
                 
         /// <summary>Parse Keyboard keys from a string</summary>
         /// <param name="arg">The Keyword to parse</param>
         /// <returns>A CommandData object with keystrokes, or null if no matching keyword found</returns>
         internal static CommandData SendKeyHandler(string arg)
-        {            
-            int key = ParseKeys(arg);
-
-            if (key > 0)
-                return new CommandData(new KeyEventArgs((Keys)key));
-            else
+        {
+            if (String.IsNullOrEmpty(arg))
+            {
                 return null;
-
+            }
+            IList<KeyEventArgs> keys = ParseKeys(arg);
+            if (keys.Count > 0)
+            {
+                return new CommandData(keys);
+            }
+            return null;
         }
 
-        private static int ParseKeys(String keys)
+        private static IList<KeyEventArgs> ParseKeys(String keys)
         {
+            List<KeyEventArgs> result = new List<KeyEventArgs>();
             int i = 0;
 
             int[] haveKeys = new int[] { 0, 0, 0 }; // shift, ctrl, alt
@@ -125,6 +132,16 @@ namespace SuperPuTTY.Scripting
                 int repeat = 1;
                 char ch = keys[i];
                 int vk = 0;
+
+                // + shift, ^ ctrl, % alt (only when followed by another key)
+                if ((ch == '+' || ch == '^' || ch == '%') && i + 1 < keysLen)
+                {
+                    if (ch == '+') haveKeys[HAVESHIFT] = (int)Keys.Shift;
+                    else if (ch == '^') haveKeys[HAVECTRL] = (int)Keys.Control;
+                    else haveKeys[HAVEALT] = (int)Keys.Alt;
+                    i++;
+                    continue;
+                }
 
                 switch (ch)
                 {
@@ -193,6 +210,10 @@ namespace SuperPuTTY.Scripting
                                     j++;
                                 }
                                 repeat = Int32.Parse(keys.Substring(digit, j - digit), CultureInfo.InvariantCulture);
+                                if (repeat <= 0)
+                                {
+                                    throw new ArgumentException("Repeat count must be a positive number.");
+                                }
                             }
                         }
 
@@ -206,29 +227,36 @@ namespace SuperPuTTY.Scripting
                         }
 
                         vk = MatchKeyword(keyName);
+                        i = j + 1;
                         break;
                     case '+':
-                        haveKeys[HAVESHIFT] = (int)Keys.Shift;
-                        i++;
-                        continue;
                     case '^':
-                        haveKeys[HAVECTRL] = (int)Keys.Control;
-                        i++;
-                        continue;
-
                     case '%':
-                        haveKeys[HAVEALT] = (int)Keys.Alt;
+                        // trailing modifier char is just the key itself
+                        vk = MatchKeyword(ch.ToString());
                         i++;
-                        continue;
-                                             
+                        break;
                     default:                                                                        
                         vk = (int)Char.ToUpperInvariant(keys[i]);
+                        i++;
                         break;
                 }
 
-                return vk | haveKeys[HAVESHIFT] | haveKeys[HAVECTRL] | haveKeys[HAVEALT];
+                if (vk <= 0)
+                {
+                    throw new ArgumentException("Unknown key in SENDKEY argument: " + keys);
+                }
+
+                int combined = vk | haveKeys[HAVESHIFT] | haveKeys[HAVECTRL] | haveKeys[HAVEALT];
+                for (int r = 0; r < repeat; r++)
+                {
+                    result.Add(new KeyEventArgs((Keys)combined));
+                }
+                haveKeys[HAVESHIFT] = 0;
+                haveKeys[HAVECTRL] = 0;
+                haveKeys[HAVEALT] = 0;
             }
-            return -1;
+            return result;
         }
 
         /// <summary>given a string, match the keyword to a key.</summary>

@@ -88,7 +88,16 @@ namespace SuperPutty.Data
             }
 
             XmlDocument doc = new XmlDocument();
-            doc.Load(fileExport);
+            doc.XmlResolver = null;
+            XmlReaderSettings xmlSettings = new XmlReaderSettings
+            {
+                DtdProcessing = DtdProcessing.Prohibit,
+                XmlResolver = null
+            };
+            using (XmlReader reader = XmlReader.Create(fileExport, xmlSettings))
+            {
+                doc.Load(reader);
+            }
 
 
             XmlNodeList connections = doc.DocumentElement.SelectNodes("//connection[@type='PuTTY']");

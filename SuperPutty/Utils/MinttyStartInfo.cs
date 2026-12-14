@@ -59,7 +59,11 @@ namespace SuperPutty.Utils
                 this.StartingDir = dir;
             }
             // Handle any extra args
-            this.Args += session.ExtraArgs;
+            if (!String.IsNullOrEmpty(session.ExtraArgs))
+            {
+                SecurityHelper.EnsureNoControlCharacters(session.ExtraArgs, "ExtraArgs");
+                this.Args += PuttyStartInfo.TryParseEnvVars(session.ExtraArgs);
+            }
         }
 
         public string Args { get; set; }

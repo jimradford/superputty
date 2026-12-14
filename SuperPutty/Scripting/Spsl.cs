@@ -73,8 +73,18 @@ namespace SuperPuTTY.Scripting
             Func<String, CommandData> spslCommand = MatchCommand(command);
             if (spslCommand != null)
             {
-                commandData = spslCommand(args);
-                return true;
+                try
+                {
+                    commandData = spslCommand(args);
+                    return true;
+                }
+                catch (Exception ex)
+                {
+                    // bad command, don't let it kill the script thread
+                    Log.WarnFormat("Error executing SPSL command {0}: {1}", command, ex.Message);
+                    commandData = null;
+                    return false;
+                }
             }
             else
             {

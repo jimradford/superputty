@@ -40,28 +40,38 @@ namespace SuperPutty.Utils
         public RDPStartInfo(SessionData session, String binName)
         {
             this.session = session;
+            string host = SecurityHelper.ValidateHost(session.Host);
+            if (!String.IsNullOrEmpty(session.ExtraArgs))
+            {
+                SecurityHelper.EnsureNoControlCharacters(session.ExtraArgs, "ExtraArgs");
+            }
+            string extraArgs = String.IsNullOrEmpty(session.ExtraArgs)
+                ? ""
+                : PuttyStartInfo.TryParseEnvVars(session.ExtraArgs);
+
             if (binName.EndsWith("\\wfreerdp.exe"))
             {
-                this.Args = "/cert-ignore /size:1920x1080 +window-drag /disp /workarea /network:wan +auto-reconnect /auto-reconnect-max-retries:0 +bitmap-cache /v:" + session.Host;
+                // don't disable certificate validation with /cert-ignore
+                this.Args = "/size:1920x1080 +window-drag /disp /workarea /network:wan +auto-reconnect /auto-reconnect-max-retries:0 +bitmap-cache /v:" + host;
 
                 if (session.Port != 0)
                     this.Args += ":" + session.Port.ToString() + " ";
-                
-                if (session.Username != "")
-                    this.Args += "/u:"+session.Username;
 
-                if (!String.IsNullOrEmpty(session.ExtraArgs))
-                    this.Args += session.ExtraArgs + " ";
+                if (!String.IsNullOrEmpty(session.Username))
+                    this.Args += "/u:" + SecurityHelper.ValidateUsername(session.Username);
+
+                if (!String.IsNullOrEmpty(extraArgs))
+                    this.Args += " " + extraArgs + " ";
             }
             else
             {
-                this.Args = "-v:" + session.Host;
+                this.Args = "-v:" + host;
 
                 if (session.Port != 0)
                     this.Args += ":" + session.Port.ToString() + " ";
 
-                if (!String.IsNullOrEmpty(session.ExtraArgs))
-                    this.Args += session.ExtraArgs + " ";
+                if (!String.IsNullOrEmpty(extraArgs))
+                    this.Args += extraArgs + " ";
 
                 this.Args += "/span";
             }

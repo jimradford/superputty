@@ -29,19 +29,26 @@ namespace SuperPutty.Utils
                 exists = Directory.Exists(dir);
                 Log.DebugFormat("Parsed dir from host. Host={0}, Dir={1}, Exists={2}", session.Host, dir, exists);
             }
+            string puttySession = String.IsNullOrEmpty(session.PuttySession)
+                ? ""
+                : " -load " + SecurityHelper.QuoteChecked(session.PuttySession, "PuttySession");
             if (dir != null && exists)
             {
                 // start bash...will start in process start dir
-                this.Args = "-load \"" + session.PuttySession + "\" -cygterm bash -i ";
+                this.Args = puttySession + " -cygterm bash -i ";
                 this.StartingDir = dir;
             }
             else 
             {
                 // login shell
                 // http://code.google.com/p/puttycyg/wiki/FAQ
-                this.Args = "-load \"" + session.PuttySession + "\" -cygterm - ";
+                this.Args = puttySession + " -cygterm - ";
             }
-            this.Args += session.ExtraArgs;
+            if (!String.IsNullOrEmpty(session.ExtraArgs))
+            {
+                SecurityHelper.EnsureNoControlCharacters(session.ExtraArgs, "ExtraArgs");
+                this.Args += PuttyStartInfo.TryParseEnvVars(session.ExtraArgs);
+            }
         }
 
         public string Args { get; set; }

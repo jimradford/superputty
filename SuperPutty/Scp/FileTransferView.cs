@@ -51,7 +51,7 @@ namespace SuperPutty.Scp
 
         private void grid_CellMouseDown(object sender, DataGridViewCellMouseEventArgs e)
         {
-            if (MouseButtons == MouseButtons.Right)
+            if (e.Button == MouseButtons.Right && e.RowIndex >= 0 && e.ColumnIndex >= 0)
             {
                 if (!grid.Rows[e.RowIndex].Selected)
                 {

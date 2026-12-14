@@ -210,25 +210,29 @@ namespace SuperPutty
             DateTime daysAgo = DateTime.UtcNow.Subtract(TimeSpan.FromDays(SuperPuTTY.Settings.SaveCommandHistoryDays));
             if (e.ListChangedType == ListChangedType.ItemAdded)
             {
-                // purge duplicates from history
-                HistoryEntry he = tsCommandHistory[e.NewIndex];
-                for(int i = 0; i < tsCommandHistory.Count; i++)
+                // purge duplicates from history (iterate backwards so removals do not skip entries)
+                int newIndex = e.NewIndex;
+                HistoryEntry he = tsCommandHistory[newIndex];
+                for (int i = tsCommandHistory.Count - 1; i >= 0; i--)
                 {
-                    if(i != e.NewIndex 
-                        && tsCommandHistory[i].Command.Equals(he.Command))
+                    if (i != newIndex && tsCommandHistory[i].Command.Equals(he.Command))
                     {
                         tsCommandHistory.RemoveAt(i);
-                    }                    
+                        if (i < newIndex)
+                        {
+                            newIndex--;
+                        }
+                    }
                 }
-                
-                for(int i = 0; i < tsCommandHistory.Count; i++)
+
+                // purge old entries from history
+                for (int i = tsCommandHistory.Count - 1; i >= 0; i--)
                 {
-                    // purge old entries from history
                     if (tsCommandHistory[i].TimeStamp < daysAgo)
                     {
                         tsCommandHistory.RemoveAt(i);
                     }
-                }           
+                }
             }
         }       
 
@@ -490,7 +494,7 @@ namespace SuperPutty
             foreach (ToolWindow content in this.tabSwitcher.Documents)
             {
                 ctlPuttyPanel panel = content as ctlPuttyPanel;
-                if (content != null)
+                if (panel != null && panel.Session != null)
                 {
                     SessionData sd = panel.Session;
                     data.ItemData.AddItemDataRow(
@@ -1305,7 +1309,7 @@ namespace SuperPutty
                 {
                     Log.DebugFormat("### KBHook: nCode={0}, wParam={1}, lParam={2} ({4,-4} - {3}) [{5}{6}{7}{8}]",
                         nCode, wParam, vkCode, keys, isKeyDown ? "Down" : "Up",
-                        isControlDown ? "Ctrl" : "", isAltDown ? "Alt" : "", isAltDown ? "Shift" : "", isWinDown ? "Win" : "");
+                        isControlDown ? "Ctrl" : "", isAltDown ? "Alt" : "", isShiftDown ? "Shift" : "", isWinDown ? "Win" : "");
                 }
 
                 if (IsForegroundWindow(true))
@@ -1390,7 +1394,7 @@ namespace SuperPutty
                 {
                     if (isKeyDown && isWinDown && (keys & Keys.KeyCode) == Keys.Left)
                     {
-                        if ((keys & Keys.Shift) == Keys.Shift)
+                        if (isShiftDown)
                         {
                             ShiftWindow(-1);
                         }
@@ -1402,7 +1406,7 @@ namespace SuperPutty
                     }
                     if (isKeyDown && isWinDown && (keys & Keys.KeyCode) == Keys.Right)
                     {
-                        if ((keys & Keys.Shift) == Keys.Shift)
+                        if (isShiftDown)
                         {
                             ShiftWindow(1);
                         }
@@ -1804,42 +1808,61 @@ namespace SuperPutty
                 httpRequest httpUpdateRequest = new httpRequest();
                 httpUpdateRequest.MakeRequest("https://api.github.com/repos/jimradford/superputty/releases/latest", delegate (bool success, string content)
                 {
-                    if (success)
+                    // the callback arrives on a threadpool thread; touch the UI on the main thread
+                    try
                     {
-                        DataContractJsonSerializer js = new DataContractJsonSerializer(typeof(GitRelease));
-                        MemoryStream ms = new MemoryStream(Encoding.ASCII.GetBytes(content));
-                        GitRelease latest = (GitRelease)js.ReadObject(ms);
-                        ms.Close();
-
-                        Version latest_version = new Version(latest.version.Trim());
-                        Version SuperPuTTY_version = new Version(SuperPuTTY.Version);
-
-                        if (latest_version.CompareTo(SuperPuTTY_version) > 0)
+                        this.BeginInvoke((MethodInvoker)delegate
                         {
-                            Log.Info("New Application version found! " + latest.version);
+                            if (success)
+                            {
+                                DataContractJsonSerializer js = new DataContractJsonSerializer(typeof(GitRelease));
+                                MemoryStream ms = new MemoryStream(Encoding.UTF8.GetBytes(content));
+                                GitRelease latest = (GitRelease)js.ReadObject(ms);
+                                ms.Close();
 
-                            if (MessageBox.Show("An updated version of SuperPuTTY (" + latest.version + ") is Available Would you like to visit the download page to upgrade?",
-                                "SuperPutty Update Found",
-                                MessageBoxButtons.YesNo,
-                                MessageBoxIcon.Question,
-                                MessageBoxDefaultButton.Button1,
-                                MessageBoxOptions.DefaultDesktopOnly) == DialogResult.Yes)
-                            {
-                                Process.Start(latest.release_url);
+                                Version latest_version = new Version(latest.version.Trim());
+                                Version SuperPuTTY_version = new Version(SuperPuTTY.Version);
+
+                                if (latest_version.CompareTo(SuperPuTTY_version) > 0)
+                                {
+                                    Log.Info("New Application version found! " + latest.version);
+
+                                    if (MessageBox.Show("An updated version of SuperPuTTY (" + latest.version + ") is Available Would you like to visit the download page to upgrade?",
+                                        "SuperPutty Update Found",
+                                        MessageBoxButtons.YesNo,
+                                        MessageBoxIcon.Question,
+                                        MessageBoxDefaultButton.Button1,
+                                        MessageBoxOptions.DefaultDesktopOnly) == DialogResult.Yes)
+                                    {
+                                        if (!String.IsNullOrEmpty(latest.release_url) &&
+                                            latest.release_url.StartsWith("https://github.com/jimradford/superputty/", StringComparison.OrdinalIgnoreCase))
+                                        {
+                                            Process.Start(latest.release_url);
+                                        }
+                                        else
+                                        {
+                                            Log.WarnFormat("Ignoring unexpected release URL: {0}", latest.release_url);
+                                        }
+                                    }
+                                }
+                                else
+                                {
+                                    if (sender.ToString().Equals(checkForUpdatesToolStripMenuItem.Text))
+                                    {
+                                        MessageBox.Show("You are running the latest version of SuperPutty", "SuperPuTTY Update Check", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                                    }
+                                }
                             }
-                        }
-                        else
-                        {
-                            if (sender.ToString().Equals(checkForUpdatesToolStripMenuItem.Text))
+                            else
                             {
-                                MessageBox.Show("You are running the latest version of SuperPutty", "SuperPuTTY Update Check", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                                MessageBox.Show("There was an error while checking for updates. Please try again later.", "Error during update check", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                                Log.Warn("An Error occurred trying to check for program updates: " + content);
                             }
-                        }
+                        });
                     }
-                    else
+                    catch (Exception ex)
                     {
-                        MessageBox.Show("There was an error while checking for updates. Please try again later.", "Error during update check", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                        Log.Warn("An Error occurred trying to check for program updates: " + content);                        
+                        Log.Warn("Error processing update check response", ex);
                     }
                 });
             }

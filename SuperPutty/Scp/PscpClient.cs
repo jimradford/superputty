@@ -97,7 +97,7 @@ namespace SuperPutty.Scp
                 RunPscp(
                     result,
                     ArgsPscp,
-                    CommandLineOptions.replacePassword(ArgsPscp,"XXXXX"), 
+                    CommandLineOptions.RedactSecrets(ArgsPscp), 
                     null, 
                     null,
                     (lines) =>
@@ -159,27 +159,34 @@ namespace SuperPutty.Scp
             StringBuilder sb = new StringBuilder();
             sb.Append("-ls ");
 
-            if (session.PuttySession != null)
+            if (!String.IsNullOrEmpty(session.PuttySession))
             {
-                sb.AppendFormat("-load \"{0}\" ", session.PuttySession);
+                sb.Append("-load ")
+                    .Append(SecurityHelper.QuoteChecked(session.PuttySession, "PuttySession"))
+                    .Append(" ");
             }
 
             //only send the password if AllowPlainTextPuttyPasswordArg is checked
             if (!String.IsNullOrEmpty(password) && !SuperPuTTY.Settings.AllowPlainTextPuttyPasswordArg)
                 Log.Warn("SuperPuTTY is set to NOT allow the use of the -pw <password> argument, this can be overriden in Tools -> Options -> GUI");
-            //fix: use the parameter "password"
             if (!string.IsNullOrEmpty(password) && SuperPuTTY.Settings.AllowPlainTextPuttyPasswordArg)
             {
-                sb.AppendFormat("-pw {0} ", password);
+                sb.Append("-pw ").Append(SecurityHelper.Quote(password)).Append(" ");
             }
             
             if (!string.IsNullOrEmpty(session.ExtraArgs))
             {
-                sb.AppendFormat(" {0} ", session.ExtraArgs);
+                SecurityHelper.EnsureNoControlCharacters(session.ExtraArgs, "ExtraArgs");
+                sb.Append(PuttyStartInfo.TryParseEnvVars(session.ExtraArgs)).Append(" ");
             }
 
-            sb.AppendFormat("-P {0} ", session.Port);
-            sb.AppendFormat("{0}@{1}:\"{2}\"", session.Username, session.Host, path);
+            sb.Append("-P ").Append(session.Port).Append(" ");
+
+            string user = SecurityHelper.ValidateUsername(session.Username);
+            string host = SecurityHelper.ValidateHost(session.Host);
+            SecurityHelper.EnsureNoControlCharacters(path, "remote path");
+            string userHost = (String.IsNullOrEmpty(user) ? "" : user + "@") + host + ":";
+            sb.Append(SecurityHelper.Quote(userHost + "\"" + (path ?? "") + "\""));
 
             return sb.ToString();
         }
@@ -207,7 +214,8 @@ namespace SuperPutty.Scp
                 FileTransferResult result = new FileTransferResult();
 
                 string args = ToArgs(this.Session, this.Session.Password, sourceFiles, target);
-                string argsToLog = ToArgs(this.Session, "XXXXX", sourceFiles, target);
+                string argsToLog = ToArgs(this.Session,
+                    String.IsNullOrEmpty(this.Session.Password) ? "" : "XXXXX", sourceFiles, target);
                 ScpLineParser parser = new ScpLineParser();
                 RunPscp(
                     result, args, argsToLog, 
@@ -238,26 +246,37 @@ namespace SuperPutty.Scp
             sb.Append("-r -agent ");  // default arguments
             if (!String.IsNullOrEmpty(session.PuttySession))
             {
-                sb.Append("-load \"").Append(session.PuttySession).Append("\" ");
+                sb.Append("-load ")
+                    .Append(SecurityHelper.QuoteChecked(session.PuttySession, "PuttySession"))
+                    .Append(" ");
             }
-            if (!String.IsNullOrEmpty(password))
+            if (!String.IsNullOrEmpty(password) && SuperPuTTY.Settings.AllowPlainTextPuttyPasswordArg)
             {
-                sb.Append("-pw ").Append(password).Append(" ");
+                sb.Append("-pw ").Append(SecurityHelper.Quote(password)).Append(" ");
+            }
+            else if (!String.IsNullOrEmpty(password) && !password.Equals("XXXXX"))
+            {
+                Log.Warn("SuperPuTTY is set to NOT allow the use of the -pw <password> argument, this can be overriden in Tools -> Options -> GUI");
             }
             if (!string.IsNullOrEmpty(session.ExtraArgs))
             {
-                sb.AppendFormat(" {0} ", session.ExtraArgs);
+                SecurityHelper.EnsureNoControlCharacters(session.ExtraArgs, "ExtraArgs");
+                sb.Append(PuttyStartInfo.TryParseEnvVars(session.ExtraArgs)).Append(" ");
             }
-            sb.AppendFormat("-P {0} ", session.Port);
+            sb.Append("-P ").Append(session.Port).Append(" ");
+
+            string user = SecurityHelper.ValidateUsername(session.Username);
+            string host = SecurityHelper.ValidateHost(session.Host);
+            string userHost = (String.IsNullOrEmpty(user) ? "" : user + "@") + host + ":";
 
             if (target.Source == SourceType.Remote)
             {
                 // possible to send multiple files remotely at a time
                 foreach(BrowserFileInfo file in source)
                 {
-                    sb.AppendFormat("\"{0}\" ", file.Path);
+                    sb.Append(SecurityHelper.QuoteChecked(file.Path, "source path")).Append(" ");
                 }
-                sb.AppendFormat(" {0}@{1}:\"{2}\"", session.Username, session.Host, target.Path);
+                sb.Append(SecurityHelper.QuoteChecked(userHost + target.Path, "target path"));
             }
             else
             {
@@ -265,8 +284,8 @@ namespace SuperPutty.Scp
                 {
                     Log.WarnFormat("Not possible to transfer multiple remote files locally at one time.  Transferring first file only!");
                 }
-                sb.AppendFormat(" {0}@{1}:\"{2}\" ", session.Username, session.Host, source[0].Path);
-                sb.AppendFormat("\"{0}\"", target.Path);
+                sb.Append(SecurityHelper.QuoteChecked(userHost + source[0].Path, "source path")).Append(" ");
+                sb.Append(SecurityHelper.QuoteChecked(target.Path, "target path"));
             }
 
             return sb.ToString();
@@ -318,7 +337,7 @@ namespace SuperPutty.Scp
                 try
                 {
                     // Start pscp
-                    Log.InfoFormat("Starting process: file={0}, args={1}", this.Options.PscpLocation, argsToLog);
+                    Log.InfoFormat("Starting process: file={0}, args={1}", this.Options.PscpLocation, CommandLineOptions.RedactSecrets(argsToLog));
                     proc.Start();
 
                     // Timeout when no output is received
@@ -481,7 +500,7 @@ namespace SuperPutty.Scp
         {
             foreach (IDisposable disposable in disposables)
             {
-                if (disposable == null) return;
+                if (disposable == null) continue;
                 try
                 {
                     disposable.Dispose();
@@ -625,6 +644,18 @@ namespace SuperPutty.Scp
             Regex regExFileLine = new Regex(@"^(?<Permissions>[cdrwx\-lSst]+)\s+(?<LinkCount>\d+)\s+(?<OwnerName>\w+|\w+\.\w+\w+|\w+\.\w+|\w+\-\w+)\s+(?<GroupName>\w+|\w+\.\w+\w+|\w+\.\w+|\w+\-\w+)\s+(?<BlockCount>\d+)\s+(?<Timestamp>(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec).{9})\s{1}(?<FileName>.*)$");            
             Regex regExStatus = new Regex(@".*|.*|.*|.*|.*");
 
+            private static bool ContainsControlCharacters(string value)
+            {
+                foreach (char c in value)
+                {
+                    if (c < 0x20 || c == 0x7f)
+                    {
+                        return true;
+                    }
+                }
+                return false;
+            }
+
             public bool TryParseFileLine(string line, out BrowserFileInfo fileInfo)
             {
                 bool success = false;
@@ -640,6 +671,12 @@ namespace SuperPutty.Scp
                     if (match.Success)
                     {
                         string name = match.Groups["FileName"].Value;
+                        if (name.IndexOf('"') >= 0 || ContainsControlCharacters(name))
+                        {
+                            Log.WarnFormat("Rejecting directory listing entry with unsafe characters in file name");
+                            fileInfo = null;
+                            return false;
+                        }
 
                         fileInfo = new BrowserFileInfo
                         {
@@ -706,16 +743,22 @@ namespace SuperPutty.Scp
                 if (!String.IsNullOrEmpty(rawLine))
                 {
                     string line = rawLine.TrimEnd();
-                    Match match = this.regExStatus.Match(line);
-                    if (match.Success)
+                    // pscp status is filename|size|rate|ETA|percent, ignore everything else
+                    string[] update = line.Split('|');
+                    int bytes;
+                    float rate;
+                    int percent;
+                    if (update.Length >= 5 &&
+                        int.TryParse(update[1].Replace("kB", "").Trim(), out bytes) &&
+                        float.TryParse(update[2].Replace("kB/s", "").Trim(), NumberStyles.Float,
+                            CultureInfo.InvariantCulture, out rate) &&
+                        int.TryParse(update[4].Replace("%", "").Trim(), out percent))
                     {
-                        string[] update = line.Split('|');
-
                         status.Filename = update[0].Trim();
-                        status.BytesTransferred = int.Parse(update[1].Replace("kB", "").Trim());
-                        status.TransferRate = float.Parse(update[2].Replace("kB/s", "").Trim());
+                        status.BytesTransferred = bytes;
+                        status.TransferRate = rate;
                         status.TimeLeft = update[3].Replace("ETA:", "").Trim();
-                        status.PercentComplete = int.Parse(update[4].Replace("%", "").Trim());
+                        status.PercentComplete = percent;
                         success = true;
                     }
                     else

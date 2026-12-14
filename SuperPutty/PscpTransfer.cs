@@ -23,9 +23,12 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Globalization;
+using System.Text;
 using System.Threading;
 using System.Text.RegularExpressions;
 using SuperPutty.Data;
+using SuperPutty.Utils;
 
 
 namespace SuperPutty
@@ -196,6 +199,7 @@ namespace SuperPutty
                 {
                     Logger.Log("Cancel connection");
                     callback(RequestResult.CancelLogin, null);
+                    return;
                 }
             }
 
@@ -217,8 +221,20 @@ namespace SuperPutty
                 //m_processDir.StartInfo.RedirectStandardInput = true;
 
                 // process the various options from the session object and convert them into arguments pscp can understand
-                string args = MakeArgs(m_Session, true, path);
-                Logger.Log("Sending Command: '{0} {1}'", m_processDir.StartInfo.FileName, MakeArgs(m_Session, false, path));
+                string args;
+                try
+                {
+                    args = MakeArgs(m_Session, true, path);
+                    Logger.Log("Sending Command: '{0} {1}'", m_processDir.StartInfo.FileName,
+                        MakeArgs(m_Session, false, path));
+                }
+                catch (Exception ex)
+                {
+                    Logger.Log("Invalid session arguments: {0}", ex.Message);
+                    m_DirIsBusy = false;
+                    callback(RequestResult.InvalidArguments, null);
+                    return;
+                }
                 m_processDir.StartInfo.Arguments = args;                                
                 /*
                  * Handle output from spawned pscp.exe process, handle any data received and parse
@@ -413,16 +429,25 @@ namespace SuperPutty
         
         static string MakeArgs(SessionData session, bool includePassword, string path)
         {
-            string args = "-ls "; // default arguments
-            args += !String.IsNullOrEmpty(session.PuttySession) ? "-load \"" + session.PuttySession + "\" " : "";
-            args += !String.IsNullOrEmpty(session.Password) && session.Password.Length > 0 
-                ? "-pw " + (includePassword ? session.Password : "XXXXX") + " " 
-                : "";
-            args += "-P " + session.Port + " ";
-            args += !String.IsNullOrEmpty(session.Username) ? session.Username + "@" : "";
-            args += session.Host + ":\"" + path + "\"";
-
-            return args;
+            // default arguments
+            StringBuilder args = new StringBuilder();
+            args.Append("-ls ");
+            if (!String.IsNullOrEmpty(session.PuttySession))
+            {
+                args.Append("-load ").Append(SecurityHelper.QuoteChecked(session.PuttySession, "PuttySession")).Append(" ");
+            }
+            if (!String.IsNullOrEmpty(session.Password) && session.Password.Length > 0 &&
+                includePassword && SuperPuTTY.Settings.AllowPlainTextPuttyPasswordArg)
+            {
+                args.Append("-pw ").Append(SecurityHelper.Quote(session.Password)).Append(" ");
+            }
+            args.Append("-P ").Append(session.Port).Append(" ");
+            string user = SecurityHelper.ValidateUsername(session.Username);
+            string host = SecurityHelper.ValidateHost(session.Host);
+            SecurityHelper.EnsureNoControlCharacters(path, "remote path");
+            string userHost = (String.IsNullOrEmpty(user) ? "" : user + "@") + host + ":";
+            args.Append(SecurityHelper.Quote(userHost + "\"" + path + "\""));
+            return args.ToString();
         }
 
         /// <summary>Attempts to copy files from the local filesystem to the selected remote target path</summary>
@@ -453,19 +478,26 @@ namespace SuperPutty
                     processCopyToRemote.StartInfo.FileName = SuperPuTTY.Settings.PscpExe;
                     processCopyToRemote.StartInfo.CreateNoWindow = true;
                     // process the various options from the session object and convert them into arguments pscp can understand
-                    string args = "-r -agent "; // default arguments
-                    args += !String.IsNullOrEmpty(m_Session.PuttySession)
-                        ? "-load \"" + m_Session.PuttySession + "\" "
-                        : "";
-                    //args += "-l " + Session.Username + " ";
-                    args += !String.IsNullOrEmpty(m_Session.Password) && m_Session.Password.Length > 0
-                        ? "-pw " + m_Session.Password + " "
-                        : "";
-                    args += "-P " + m_Session.Port + " ";
-                    args += "\"" + files[0] + "\" ";
-                    args += !String.IsNullOrEmpty(m_Session.Username) ? m_Session.Username + "@" : "";
-                    args += m_Session.Host + ":" + target;
-                    Logger.Log("Args: '{0} {1}'", processCopyToRemote.StartInfo.FileName, args);
+                    StringBuilder argsBuilder = new StringBuilder("-r -agent ");
+                    if (!String.IsNullOrEmpty(m_Session.PuttySession))
+                    {
+                        argsBuilder.Append("-load ")
+                            .Append(SecurityHelper.QuoteChecked(m_Session.PuttySession, "PuttySession"))
+                            .Append(" ");
+                    }
+                    if (!String.IsNullOrEmpty(m_Session.Password) && m_Session.Password.Length > 0 &&
+                        SuperPuTTY.Settings.AllowPlainTextPuttyPasswordArg)
+                    {
+                        argsBuilder.Append("-pw ").Append(SecurityHelper.Quote(m_Session.Password)).Append(" ");
+                    }
+                    argsBuilder.Append("-P ").Append(m_Session.Port).Append(" ");
+                    argsBuilder.Append(SecurityHelper.QuoteChecked(files[0], "source file")).Append(" ");
+                    string user = SecurityHelper.ValidateUsername(m_Session.Username);
+                    string host = SecurityHelper.ValidateHost(m_Session.Host);
+                    string userHost = (String.IsNullOrEmpty(user) ? "" : user + "@") + host + ":";
+                    argsBuilder.Append(SecurityHelper.QuoteChecked(userHost + target, "target"));
+                    string args = argsBuilder.ToString();
+                    Logger.Log("Args: '{0} {1}'", processCopyToRemote.StartInfo.FileName, CommandLineOptions.RedactSecrets(args));
                     processCopyToRemote.StartInfo.Arguments = args;
                     processCopyToRemote.StartInfo.UseShellExecute = false;
 
@@ -473,25 +505,39 @@ namespace SuperPutty
                     {
                         if (!String.IsNullOrEmpty(e.Data))
                         {
-                            Match match = Regex.Match(e.Data.TrimEnd(), ".*|.*|.*|.*|.*");
-                            if (match.Success)
+                            string line = e.Data.TrimEnd();
+                            // pscp status is filename|size|rate|ETA|percent, ignore everything else
+                            string[] update = line.Split('|');
+                            int bytes;
+                            float rate;
+                            int percent;
+                            if (update.Length >= 5 &&
+                                int.TryParse(update[1].Replace("kB", "").Trim(), out bytes) &&
+                                float.TryParse(update[2].Replace("kB/s", "").Trim(), NumberStyles.Float,
+                                    CultureInfo.InvariantCulture, out rate) &&
+                                int.TryParse(update[4].Replace("%", "").Trim(), out percent))
                             {
                                 if (callback != null)
                                 {
                                     FileTransferStatus status = new FileTransferStatus();
-                                    string[] update = e.Data.TrimEnd().Split('|');
                                     status.Filename = update[0].Trim();
-                                    status.BytesTransferred = int.Parse(update[1].Replace("kB", "").Trim());
-                                    status.TransferRate = float.Parse(update[2].Replace("kB/s", "").Trim());
+                                    status.BytesTransferred = bytes;
+                                    status.TransferRate = rate;
                                     status.TimeLeft = update[3].Replace("ETA:", "").Trim();
-                                    status.PercentComplete = int.Parse(update[4].Replace("%", "").Trim());
-                                    //Logger.Log("File Transfer Data: " + e.Data);
-                                    callback(status.PercentComplete.Equals(100), false, status);
+                                    status.PercentComplete = percent;
+                                    try
+                                    {
+                                        callback(status.PercentComplete == 100, false, status);
+                                    }
+                                    catch (Exception ex)
+                                    {
+                                        Logger.Log("Transfer status callback error: {0}", ex.Message);
+                                    }
                                 }
                             }
                             else
                             {
-                                Logger.Log("Unable to parse OutputData: {0}", e.Data.TrimEnd());
+                                Logger.Log("Unable to parse OutputData: {0}", line);
                             }
                         }
                     };
@@ -504,6 +550,10 @@ namespace SuperPutty
                 {
                     if (!processCopyToRemote.HasExited)
                         processCopyToRemote.Kill();
+                }
+                catch (Exception ex)
+                {
+                    Logger.Log("Transfer error: {0}", ex.Message);
                 }
             })
             {

@@ -39,7 +39,8 @@ namespace SuperPutty
 
         public dlgLogin(string userName)
         {
-            this.Username = WindowsIdentity.GetCurrent().Name.Split('\\')[1];
+            string[] nameParts = WindowsIdentity.GetCurrent().Name.Split('\\');
+            this.Username = nameParts.Length > 1 ? nameParts[1] : nameParts[0];
             InitializeComponent();
 
             if (!String.IsNullOrEmpty(userName))

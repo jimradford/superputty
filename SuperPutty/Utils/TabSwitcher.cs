@@ -48,20 +48,25 @@ namespace SuperPutty.Utils
 
         public static ITabSwitchStrategy StrategyFromTypeName(String typeName)
         {
-            ITabSwitchStrategy strategy = Strategies[0];
-            try
+            if (!String.IsNullOrEmpty(typeName))
             {
-                Type t = Type.GetType(typeName);
-                if (t != null)
+                foreach (ITabSwitchStrategy strategy in Strategies)
                 {
-                    strategy = (ITabSwitchStrategy)Activator.CreateInstance(t);
+                    Type t = strategy.GetType();
+                    if (t.FullName == typeName || t.Name == typeName)
+                    {
+                        // create a new instance every time, strategies keep state per dock panel
+                        switch (t.Name)
+                        {
+                            case "VisualOrderTabSwitchStrategy": return new VisualOrderTabSwitchStrategy();
+                            case "OpenOrderTabSwitchStrategy": return new OpenOrderTabSwitchStrategy();
+                            case "MRUTabSwitchStrategy": return new MRUTabSwitchStrategy();
+                        }
+                    }
                 }
+                Log.Warn("Unknown tab switch strategy, defaulting to Visual: typeName=" + typeName);
             }
-            catch (Exception ex)
-            {
-                Log.Error("Error parsing strategy, defaulting to Visual: typeName=" + typeName, ex);
-            }
-            return strategy;
+            return new VisualOrderTabSwitchStrategy();
         }
 
         public TabSwitcher(DockPanel dockPanel)

@@ -91,10 +91,16 @@ namespace SuperPutty
                 IAsyncResult iarRead = ResponseStream.BeginRead(rs.BufferRead, 0,
                    BufferSize, new System.AsyncCallback(ReadCallBack), rs);
             }
-            catch (WebException ex)
+            catch (Exception ex)
             {
-                // Fire the callback so we can inform the user what went wrong
-                rs.Callback(false, ex.Message);
+                // fire the callback so we can inform the user what went wrong
+                try
+                {
+                    rs.Callback(false, ex.Message);
+                }
+                catch
+                {
+                }
             }
         }
 
@@ -103,45 +109,75 @@ namespace SuperPutty
             // Get the RequestState object from AsyncResult.
             RequestState rs = (RequestState)asyncResult.AsyncState;
 
-            // Retrieve the ResponseStream that was set in RespCallback. 
-            Stream responseStream = rs.ResponseStream;
-
-            // Read rs.BufferRead to verify that it contains data. 
-            int read = responseStream.EndRead(asyncResult);
-            if (read > 0)
+            try
             {
-                // Prepare a Char array buffer for converting to Unicode.
-                Char[] charBuffer = new Char[BufferSize];
+                // Retrieve the ResponseStream that was set in RespCallback. 
+                Stream responseStream = rs.ResponseStream;
 
-                // Convert byte stream to Char array and then to String.
-                // len contains the number of characters converted to Unicode.
-                int len =
-                   rs.StreamDecode.GetChars(rs.BufferRead, 0, read, charBuffer, 0);
-
-                String str = new String(charBuffer, 0, len);
-
-                // Append the recently read data to the RequestData stringbuilder
-                // object contained in RequestState.
-                rs.RequestData.Append(
-                   Encoding.ASCII.GetString(rs.BufferRead, 0, read));
-
-                // Continue reading data until 
-                // responseStream.EndRead returns –1.
-                IAsyncResult ar = responseStream.BeginRead(
-                   rs.BufferRead, 0, BufferSize,
-                   new System.AsyncCallback(ReadCallBack), rs);
-            }
-            else
-            {
-                if (rs.RequestData.Length > 0)
+                // Read rs.BufferRead to verify that it contains data. 
+                int read = responseStream.EndRead(asyncResult);
+                if (read > 0)
                 {
-                    //  Display data to the console.
-                    string strContent = rs.RequestData.ToString();
-                    rs.Callback(true, strContent);
-                }
-                // Close down the response stream.
-                responseStream.Close();
+                    // Prepare a Char array buffer for converting to Unicode.
+                    Char[] charBuffer = new Char[BufferSize];
 
+                    // Convert byte stream to Char array and then to String.
+                    // len contains the number of characters converted to Unicode.
+                    int len =
+                       rs.StreamDecode.GetChars(rs.BufferRead, 0, read, charBuffer, 0);
+
+                    // Append the decoded characters to the RequestData stringbuilder
+                    // object contained in RequestState.
+                    rs.RequestData.Append(charBuffer, 0, len);
+
+                    // Continue reading data until 
+                    // responseStream.EndRead returns –1.
+                    IAsyncResult ar = responseStream.BeginRead(
+                       rs.BufferRead, 0, BufferSize,
+                       new System.AsyncCallback(ReadCallBack), rs);
+                }
+                else
+                {
+                    // Close down the response stream.
+                    responseStream.Close();
+
+                    try
+                    {
+                        if (rs.RequestData.Length > 0)
+                        {
+                            rs.Callback(true, rs.RequestData.ToString());
+                        }
+                        else
+                        {
+                            // empty body is not a success, don't hand empty content to callers
+                            rs.Callback(false, "No data received from server.");
+                        }
+                    }
+                    catch
+                    {
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                // don't let a read error escape on the async thread
+                try
+                {
+                    if (rs.ResponseStream != null)
+                    {
+                        rs.ResponseStream.Close();
+                    }
+                }
+                catch
+                {
+                }
+                try
+                {
+                    rs.Callback(false, ex.Message);
+                }
+                catch
+                {
+                }
             }
             return;
         }

@@ -36,6 +36,8 @@ using System.Web;
 using System.Text.RegularExpressions;
 using System.Net;
 using System.Text;
+using System.Xml;
+using System.Windows.Forms;
 
 namespace SuperPutty.Data
 {
@@ -414,25 +416,82 @@ namespace SuperPutty.Data
             return sessionList;
         }
 
+        private const int MaxCollectionDepth = 5;
+        private const long MaxSessionFileBytes = 4 * 1024 * 1024; // 4 MB
+
         /// <summary>Load session configuration data from the specified XML file</summary>
         /// <param name="location">The filename or URL containing the settings</param>
         public static List<SessionData> LoadSessionsFromFile(string location)
         {
+            return LoadSessionsFromFile(location, 0, new HashSet<string>(StringComparer.OrdinalIgnoreCase));
+        }
+
+        private static List<SessionData> LoadSessionsFromFile(string location, int depth, HashSet<string> visited)
+        {
             List<SessionData> sessions = new List<SessionData>();
 
+            if (string.IsNullOrEmpty(location))
+            {
+                return sessions;
+            }
+
+            if (depth > MaxCollectionDepth)
+            {
+                Log.WarnFormat("Could not load sessions, maximum collection nesting depth exceeded. file={0}", location);
+                return sessions;
+            }
+
+            // track the current collection path so only true cycles are rejected
+            // (the key is removed again on return, so shared/diamond references still load)
+            string visitKey = location.Trim();
+            if (!visited.Add(visitKey))
+            {
+                Log.WarnFormat("Could not load sessions, collection cycle detected. file={0}", location);
+                return sessions;
+            }
+            try
+            {
+                return LoadSessionsFromFileChecked(location, depth, visited, visitKey, sessions);
+            }
+            finally
+            {
+                visited.Remove(visitKey);
+            }
+        }
+
+        private static List<SessionData> LoadSessionsFromFileChecked(
+            string location, int depth, HashSet<string> visited, string visitKey, List<SessionData> sessions)
+        {
             WorkaroundCygwinBug();
             XmlSerializer s = new XmlSerializer(sessions.GetType());
-
-            if (Regex.IsMatch(location, @"^https?:\/\/", RegexOptions.IgnoreCase))
+            // session files don't need DTDs
+            XmlReaderSettings xmlSettings = new XmlReaderSettings
             {
+                DtdProcessing = DtdProcessing.Prohibit,
+                XmlResolver = null,
+                MaxCharactersInDocument = MaxSessionFileBytes
+            };
+
+            if (SecurityHelper.IsHttpUrl(location))
+            {
+                if (!ConfirmRemoteCollection(location))
+                {
+                    Log.WarnFormat("User declined loading remote session collection: {0}", location);
+                    return sessions;
+                }
                 try
                 {
                     var uri = new Uri(location);
                     HttpWebRequest req = WebRequest.CreateHttp(uri);
-                    var response = req.GetResponse();
-                    using (StreamReader r = new StreamReader(response.GetResponseStream()))
+                    req.Timeout = 10000;
+                    req.ReadWriteTimeout = 10000;
+                    // follow redirects (e.g. http -> https); size/time limits still apply
+                    using (var response = req.GetResponse())
+                    using (Stream stream = response.GetResponseStream())
+                    using (StreamReader r = new StreamReader(ReadLimited(stream, MaxSessionFileBytes)))
+                    using (XmlReader xr = XmlReader.Create(r, xmlSettings))
                     {
-                        sessions = (List<SessionData>)s.Deserialize(r);
+                        sessions = (List<SessionData>)s.Deserialize(xr);
                     }
                     Log.InfoFormat("Loaded {0} sessions from {1}", sessions.Count, location);
 
@@ -446,13 +505,14 @@ namespace SuperPutty.Data
                         
                         if(!string.IsNullOrEmpty(session.CollectionLocation))
                         {
-                            session.SPSLFileName = new Uri(uri, session.CollectionLocation).ToString();
+                            session.CollectionLocation = new Uri(uri, session.CollectionLocation).ToString();
                         }
                     }
                 }
-                catch (Exception)
+                catch (Exception ex)
                 {
-                    Log.WarnFormat("Could not load sessions, URL did not return a success status code. file={0}", location);
+                    Log.WarnFormat("Could not load sessions, URL did not return a success status code. file={0}, error={1}",
+                        location, ex.Message);
                 }
             }
             else
@@ -462,13 +522,35 @@ namespace SuperPutty.Data
                     location = location.Substring("file://".Length);
                 }
 
+                if (SecurityHelper.IsUncPath(location))
+                {
+                    Log.WarnFormat("Could not load sessions, UNC/network paths are not allowed. file={0}", location);
+                    return sessions;
+                }
+
                 if (File.Exists(location))
                 {
-                    using (StreamReader r = new StreamReader(location))
+                    try
                     {
-                        sessions = (List<SessionData>)s.Deserialize(r);
+                        FileInfo info = new FileInfo(location);
+                        if (info.Length > MaxSessionFileBytes)
+                        {
+                            Log.WarnFormat("Could not load sessions, file is too large ({0} bytes). file={1}",
+                                info.Length, location);
+                            return sessions;
+                        }
+                        using (StreamReader r = new StreamReader(location))
+                        using (XmlReader xr = XmlReader.Create(r, xmlSettings))
+                        {
+                            sessions = (List<SessionData>)s.Deserialize(xr);
+                        }
+                        Log.InfoFormat("Loaded {0} sessions from {1}", sessions.Count, location);
                     }
-                    Log.InfoFormat("Loaded {0} sessions from {1}", sessions.Count, location);
+                    catch (Exception ex)
+                    {
+                        Log.WarnFormat("Could not load sessions from file. file={0}, error={1}", location, ex.Message);
+                        sessions = new List<SessionData>();
+                    }
                 }
                 else
                 {
@@ -489,21 +571,19 @@ namespace SuperPutty.Data
                         collectionName = collectionName.Trim('/');
                     }
 
-                    var sessionsToAdd = LoadSessionsFromFile(collectionLocation);
+                    var sessionsToAdd = LoadSessionsFromFile(collectionLocation, depth + 1,
+                        visited);
 
                     sessions.RemoveAt(i);
 
-                    if(sessions.Count > 0)
+                    foreach (var session in sessionsToAdd)
                     {
-                        foreach (var session in sessionsToAdd)
+                        if(!string.IsNullOrEmpty(collectionName))
                         {
-                            if(!string.IsNullOrEmpty(collectionName))
-                            {
-                                session.SessionId = collectionName + "/" + session.SessionId.TrimStart('/');
-                            }
-
-                            sessions.Insert(i++, session);
+                            session.SessionId = collectionName + "/" + session.SessionId.TrimStart('/');
                         }
+
+                        sessions.Insert(i++, session);
                     }
 
                     i--;
@@ -511,6 +591,39 @@ namespace SuperPutty.Data
             }
 
             return sessions;
+        }
+
+        private static bool ConfirmRemoteCollection(string location)
+        {
+            // ask before loading a collection over the network
+            DialogResult result = MessageBox.Show(
+                "SuperPuTTY is loading a session collection from a remote location:\n\n" + location +
+                "\n\nDo you want to allow this network request? Only continue if you trust this source.",
+                "Confirm Remote Session Collection",
+                MessageBoxButtons.YesNo,
+                MessageBoxIcon.Warning,
+                MessageBoxDefaultButton.Button2);
+            return result == DialogResult.Yes;
+        }
+
+        private static Stream ReadLimited(Stream source, long maxBytes)
+        {
+            // read the stream but stop if it gets bigger than maxBytes
+            MemoryStream buffer = new MemoryStream();
+            byte[] chunk = new byte[8192];
+            long total = 0;
+            int read;
+            while ((read = source.Read(chunk, 0, chunk.Length)) > 0)
+            {
+                total += read;
+                if (total > maxBytes)
+                {
+                    throw new InvalidDataException("Response exceeded maximum allowed size.");
+                }
+                buffer.Write(chunk, 0, read);
+            }
+            buffer.Position = 0;
+            return buffer;
         }
 
         /// <summary>Load session configuration data from files located in a specified folder</summary>
