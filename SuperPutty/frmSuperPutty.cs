@@ -307,7 +307,9 @@ namespace SuperPutty
 
         private void frmSuperPutty_FormClosing(object sender, FormClosingEventArgs e)
         {
-            if (SuperPuTTY.Settings.ExitConfirmation && !forceClose)
+            // Only ask for confirmation if there are still open session tabs
+            bool hasOpenDocuments = this.DockPanel != null && this.DockPanel.DocumentsCount > 0;
+            if (SuperPuTTY.Settings.ExitConfirmation && !forceClose && hasOpenDocuments)
             {
                 if (MessageBox.Show("Exit SuperPuTTY?", "Confirm Exit", MessageBoxButtons.OKCancel, MessageBoxIcon.Exclamation) == DialogResult.Cancel)
                 {
