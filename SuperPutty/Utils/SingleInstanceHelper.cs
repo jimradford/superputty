@@ -1,63 +1,87 @@
 ﻿using System;
+using System.Collections.Generic;
+using System.IO;
+using System.IO.Pipes;
+using System.Security.AccessControl;
+using System.Security.Principal;
+using System.Text;
+using System.Threading;
 using SuperPutty.Data;
-using System.Runtime.Remoting.Channels.Ipc;
-using System.Runtime.Remoting.Channels;
-using System.Runtime.Remoting;
 using log4net;
-using System.Runtime.Remoting.Messaging;
 
 namespace SuperPutty.Utils
 {
-    public class SingleInstanceHelper : MarshalByRefObject
+    public class SingleInstanceHelper
     {
         private static readonly ILog Log = LogManager.GetLogger(typeof(SingleInstanceHelper));
 
         public const string ChannelName = "SuperPuTTY";
-        public const string SingleInstanceServiceName = "SingleInstance";
 
-        public static void RegisterRemotingService()
+        public static void RegisterSingleInstanceService()
         {
             try
             {
-                IpcChannel ipcCh = new IpcChannel(ChannelName);
-                ChannelServices.RegisterChannel(ipcCh, false);
-                RemotingConfiguration.RegisterWellKnownServiceType(
-                    typeof(SingleInstanceHelper), SingleInstanceServiceName, WellKnownObjectMode.SingleCall);
+                PipeSecurity pipeSecurity = new PipeSecurity();
+                pipeSecurity.AddAccessRule(new PipeAccessRule(WindowsIdentity.GetCurrent().User, PipeAccessRights.ReadWrite, AccessControlType.Allow));
 
-                Log.InfoFormat("Registered IpcChannel and Service: [ipc://{0}/{1}]", ChannelName, SingleInstanceServiceName);
+                Thread thread = new Thread(delegate()
+                {
+                    while (true)
+                    {
+                        try
+                        {
+                            using (NamedPipeServerStream pipe = new NamedPipeServerStream(ChannelName, PipeDirection.In, 1, PipeTransmissionMode.Byte, PipeOptions.None, 0, 0, pipeSecurity))
+                            {
+                                pipe.WaitForConnection();
+                                using (StreamReader reader = new StreamReader(pipe, Encoding.UTF8))
+                                {
+                                    List<string> args = new List<string>();
+                                    string line;
+                                    while (args.Count < 100 && (line = reader.ReadLine()) != null)
+                                    {
+                                        args.Add(line);
+                                    }
+                                    new SingleInstanceHelper().Run(args.ToArray());
+                                }
+                            }
+                        }
+                        catch (Exception ex)
+                        {
+                            Log.Warn("Error processing single instance command", ex);
+                        }
+                    }
+                });
+                thread.IsBackground = true;
+                thread.Start();
+                Log.InfoFormat("Registered IPC pipe server: [{0}]", ChannelName);
             }
-            catch (RemotingException ex)
+            catch (Exception ex)
             {
-                Log.Warn("Unable to register ipcchannel for single instance support, feature will be unavailable (or another instance of SuperPuTTY is already running)", ex);
-            }            
+                Log.Warn("Unable to register ipc pipe for single instance support, feature will be unavailable", ex);
+            }
         }
 
         public static void LaunchInExistingInstance(string[] args)
         {
-            IpcChannel channel = new IpcChannel();
-            ChannelServices.RegisterChannel(channel, false);
-            string url = String.Format("ipc://{0}/{1}", ChannelName, SingleInstanceServiceName);
-
-            // Register as client for remote object.
-            WellKnownClientTypeEntry remoteType = new WellKnownClientTypeEntry(typeof(SingleInstanceHelper), url);
-            RemotingConfiguration.RegisterWellKnownClientType(remoteType);
-
-            // Create a message sink.
-            string objectUri;
-            IMessageSink messageSink = channel.CreateMessageSink(url, null, out objectUri);
-
-            /*
-            Console.WriteLine("The URI of the message sink is {0}.", objectUri);
-            if (messageSink != null)
+            try
             {
-                Console.WriteLine("The type of the message sink is {0}.", messageSink.GetType().ToString());
+                using (NamedPipeClientStream pipe = new NamedPipeClientStream(".", ChannelName, PipeDirection.Out))
+                {
+                    pipe.Connect(1000);
+                    using (StreamWriter writer = new StreamWriter(pipe, Encoding.UTF8))
+                    {
+                        foreach (string arg in args)
+                        {
+                            writer.WriteLine(arg);
+                        }
+                    }
+                }
             }
-            */
-
-            SingleInstanceHelper helper = new SingleInstanceHelper();
-            helper.Run(args);
+            catch (Exception ex)
+            {
+                Log.Warn("Unable to send command to existing instance", ex);
+            }
         }
-
 
         public void Run(String[] args)
         {
