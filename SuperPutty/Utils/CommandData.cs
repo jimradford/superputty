@@ -77,7 +77,7 @@ namespace SuperPutty.Utils
         /// <param name="handle">The Windows Handle to send to</param>
         public void SendToTerminal(int handle)
         {
-            Log.InfoFormat("SendToTerminal: Handle={0}, Command=[{1}]", handle, this);
+            Log.InfoFormat("SendToTerminal: Handle={0}", handle);
             if (!string.IsNullOrEmpty(this.Command))
             {
                 // send normal string command
