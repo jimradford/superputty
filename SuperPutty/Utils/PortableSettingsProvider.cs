@@ -76,9 +76,8 @@ namespace SuperPutty.Utils
         /// <returns></returns>
         public virtual string[] GetAppSettingsPaths()
         {
-            string[] paths = new string[2];
+            string[] paths = new string[1];
             paths[0] = Environment.GetEnvironmentVariable("USERPROFILE");
-            paths[1] = Path.GetDirectoryName(Application.ExecutablePath);
             return paths;
         }
 
