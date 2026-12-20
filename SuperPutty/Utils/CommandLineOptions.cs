@@ -59,14 +59,14 @@ namespace SuperPutty.Utils
             }
             catch (Exception ex)
             {
-                Log.Error(string.Format("Error parsing args [{0}]", String.Join(" ", args)), ex);
+                Log.Error(string.Format("Error parsing args [{0}]", replacePassword(args, "XXXXX")), ex);
                 this.IsValid = false;
             }
         }
 
         void Parse(string[] args)
         {
-            Log.InfoFormat("CommandLine: [{0}]", String.Join(" ", args));
+            Log.InfoFormat("CommandLine: [{0}]", replacePassword(args, "XXXXX"));
             Queue<string> queue = new Queue<string>(args);
             string arg = null;
             while(queue.Count > 0)
@@ -182,6 +182,22 @@ namespace SuperPutty.Utils
                 }
             }
             return allCommands;
+        }
+
+        /// <summary>
+        /// replace the password value in a list of command line arguments
+        /// </summary>
+        public static String replacePassword(String[] args, String text)
+        {
+            string[] copy = (string[])args.Clone();
+            for (int i = 0; i < copy.Length - 1; i++)
+            {
+                if (copy[i] == "-pw")
+                {
+                    copy[i + 1] = text;
+                }
+            }
+            return replacePassword(String.Join(" ", copy), text);
         }
 
         public SessionDataStartInfo ToSessionStartInfo()
