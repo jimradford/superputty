@@ -98,18 +98,18 @@ namespace SuperPutty.Utils
 
             string args = "-" + session.Proto.ToString().ToLower() + " ";
             args += !String.IsNullOrEmpty(session.Password) && session.Password.Length > 0 && SuperPuTTY.Settings.AllowPlainTextPuttyPasswordArg 
-                ? "-pw " + (includePassword ? session.Password : "XXXXX") + " " 
+                ? "-pw " + CommandLineOptions.QuoteArgument(includePassword ? session.Password : "XXXXX") + " " 
                 : "";
             args += "-P " + session.Port + " ";
-            args += !String.IsNullOrEmpty(session.PuttySession) ? "-load \"" + session.PuttySession + "\" " : "";
+            args += !String.IsNullOrEmpty(session.PuttySession) ? "-load " + CommandLineOptions.QuoteArgument(session.PuttySession) + " " : "";
 
             args += !String.IsNullOrEmpty(SuperPuTTY.Settings.PuttyDefaultParameters) ? SuperPuTTY.Settings.PuttyDefaultParameters + " " : "";
 
             //If extra args contains the password, delete it (it's in session.password)
             string extraArgs = CommandLineOptions.replacePassword(session.ExtraArgs,"");            
             args += !String.IsNullOrEmpty(extraArgs) ? extraArgs + " " : "";
-            args += !String.IsNullOrEmpty(session.Username) && session.Username.Length > 0 ? " -l " + session.Username + " " : "";
-            args += session.Host;
+            args += !String.IsNullOrEmpty(session.Username) && session.Username.Length > 0 ? " -l " + CommandLineOptions.QuoteArgument(session.Username) + " " : "";
+            args += CommandLineOptions.QuoteArgument(session.Host);
 
             return args;
         }

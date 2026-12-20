@@ -161,7 +161,7 @@ namespace SuperPutty.Scp
 
             if (session.PuttySession != null)
             {
-                sb.AppendFormat("-load \"{0}\" ", session.PuttySession);
+                sb.AppendFormat("-load {0} ", CommandLineOptions.QuoteArgument(session.PuttySession));
             }
 
             //only send the password if AllowPlainTextPuttyPasswordArg is checked
@@ -170,7 +170,7 @@ namespace SuperPutty.Scp
             //fix: use the parameter "password"
             if (!string.IsNullOrEmpty(password) && SuperPuTTY.Settings.AllowPlainTextPuttyPasswordArg)
             {
-                sb.AppendFormat("-pw {0} ", password);
+                sb.AppendFormat("-pw {0} ", CommandLineOptions.QuoteArgument(password));
             }
             
             if (!string.IsNullOrEmpty(session.ExtraArgs))
@@ -179,7 +179,7 @@ namespace SuperPutty.Scp
             }
 
             sb.AppendFormat("-P {0} ", session.Port);
-            sb.AppendFormat("{0}@{1}:\"{2}\"", session.Username, session.Host, path);
+            sb.Append(CommandLineOptions.QuoteArgument(String.Format("{0}@{1}:{2}", session.Username, session.Host, path)));
 
             return sb.ToString();
         }
@@ -238,11 +238,11 @@ namespace SuperPutty.Scp
             sb.Append("-r -agent ");  // default arguments
             if (!String.IsNullOrEmpty(session.PuttySession))
             {
-                sb.Append("-load \"").Append(session.PuttySession).Append("\" ");
+                sb.Append("-load ").Append(CommandLineOptions.QuoteArgument(session.PuttySession)).Append(" ");
             }
             if (!String.IsNullOrEmpty(password))
             {
-                sb.Append("-pw ").Append(password).Append(" ");
+                sb.Append("-pw ").Append(CommandLineOptions.QuoteArgument(password)).Append(" ");
             }
             if (!string.IsNullOrEmpty(session.ExtraArgs))
             {
@@ -255,9 +255,9 @@ namespace SuperPutty.Scp
                 // possible to send multiple files remotely at a time
                 foreach(BrowserFileInfo file in source)
                 {
-                    sb.AppendFormat("\"{0}\" ", file.Path);
+                    sb.AppendFormat("{0} ", CommandLineOptions.QuoteArgument(file.Path));
                 }
-                sb.AppendFormat(" {0}@{1}:\"{2}\"", session.Username, session.Host, target.Path);
+                sb.AppendFormat(" {0}", CommandLineOptions.QuoteArgument(String.Format("{0}@{1}:{2}", session.Username, session.Host, target.Path)));
             }
             else
             {
@@ -265,8 +265,8 @@ namespace SuperPutty.Scp
                 {
                     Log.WarnFormat("Not possible to transfer multiple remote files locally at one time.  Transferring first file only!");
                 }
-                sb.AppendFormat(" {0}@{1}:\"{2}\" ", session.Username, session.Host, source[0].Path);
-                sb.AppendFormat("\"{0}\"", target.Path);
+                sb.AppendFormat(" {0} ", CommandLineOptions.QuoteArgument(String.Format("{0}@{1}:{2}", session.Username, session.Host, source[0].Path)));
+                sb.Append(CommandLineOptions.QuoteArgument(target.Path));
             }
 
             return sb.ToString();

@@ -250,13 +250,13 @@ namespace SuperPutty
         public static void LoadLayoutInNewInstance(LayoutData layout)
         {
             ReportStatus($"Starting new instance with layout, {layout.Name}");
-            Process.Start(Assembly.GetExecutingAssembly().Location, "-layout \"" + layout.Name + "\"");
+            Process.Start(Assembly.GetExecutingAssembly().Location, "-layout " + CommandLineOptions.QuoteArgument(layout.Name));
         }
 
         public static void LoadSessionInNewInstance(string sessionId)
         {
             ReportStatus($"Starting session in new instance, {sessionId}");
-            Process.Start(Assembly.GetExecutingAssembly().Location, "-session \"" + sessionId + "\"");
+            Process.Start(Assembly.GetExecutingAssembly().Location, "-session " + CommandLineOptions.QuoteArgument(sessionId));
         }
 
         public static void SetLayoutAsDefault(string layoutName)

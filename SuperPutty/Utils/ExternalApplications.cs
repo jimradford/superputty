@@ -24,7 +24,7 @@ namespace SuperPutty.Utils
             String userPw =    !String.IsNullOrEmpty(user) ? (!String.IsNullOrEmpty(pw) && SuperPuTTY.Settings.AllowPlainTextPuttyPasswordArg ? user + ":" + pw      + "@" : user + "@") : "";
             String userPwLog = !String.IsNullOrEmpty(user) ? (!String.IsNullOrEmpty(pw) && SuperPuTTY.Settings.AllowPlainTextPuttyPasswordArg ? user + ":" + "XXXXX" + "@" : user + "@") : "";
             String rp = String.IsNullOrEmpty(session.RemotePath) ? "" : session.RemotePath;
-            String lp = String.IsNullOrEmpty(session.LocalPath) ? "" : " --local=\"" + session.LocalPath + "\" ";
+            String lp = String.IsNullOrEmpty(session.LocalPath) ? "" : " --local=" + CommandLineOptions.QuoteArgument(session.LocalPath) + " ";
             String param = "sftp://" + userPw + session.Host + ":" + session.Port + rp + lp;
             
             Log.Debug("Send to FileZilla:" + SuperPuTTY.Settings.FileZillaExe + " params="+ "sftp://" + userPwLog + session.Host + ":" + session.Port + rp + lp);
@@ -50,7 +50,7 @@ namespace SuperPutty.Utils
             {
                 rp += "/";
             }
-            String lp = String.IsNullOrEmpty(session.LocalPath) ? "" : " -rawsettings localDirectory=\"" + session.LocalPath + "\" ";
+            String lp = String.IsNullOrEmpty(session.LocalPath) ? "" : " -rawsettings localDirectory=" + CommandLineOptions.QuoteArgument(session.LocalPath) + " ";
             String param = "sftp://" + userPw + session.Host + ":" + session.Port + rp + lp;
             Log.Debug("Send to WinSCP:" + SuperPuTTY.Settings.WinSCPExe + " params="+ "sftp://" + userPwLog + session.Host + ":" + session.Port + rp + lp);
             Process.Start(SuperPuTTY.Settings.WinSCPExe, param);
