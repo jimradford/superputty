@@ -51,7 +51,7 @@ namespace SuperPutty.Utils
             if (!String.IsNullOrEmpty(session.ExtraArgs))
                 this.Args += session.ExtraArgs + " ";
 
-            this.Args += "\"" + session.Host + "\"";
+            this.Args += CommandLineOptions.QuoteArgument(session.Host);
 
             this.StartingDir = "%userprofile%\\Desktop";
         }

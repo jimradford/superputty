@@ -300,5 +300,46 @@ namespace SuperPutty.Utils
         public string Host { get; private set; }
         public bool Help { get; private set; }
 
+        /// <summary>
+        /// Quote an argument for the Windows command line parser
+        /// </summary>
+        public static String QuoteArgument(String arg)
+        {
+            if (String.IsNullOrEmpty(arg))
+            {
+                return "\"\"";
+            }
+            if (arg.IndexOfAny(new char[] { ' ', '\t', '\n', '\r', '"' }) == -1)
+            {
+                return arg;
+            }
+
+            StringBuilder sb = new StringBuilder();
+            sb.Append('"');
+            int backslashes = 0;
+            foreach (char c in arg)
+            {
+                if (c == '\\')
+                {
+                    backslashes++;
+                }
+                else if (c == '"')
+                {
+                    sb.Append('\\', backslashes * 2 + 1);
+                    sb.Append('"');
+                    backslashes = 0;
+                }
+                else
+                {
+                    sb.Append('\\', backslashes);
+                    sb.Append(c);
+                    backslashes = 0;
+                }
+            }
+            sb.Append('\\', backslashes * 2);
+            sb.Append('"');
+            return sb.ToString();
+        }
+
     }
 }
