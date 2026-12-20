@@ -418,7 +418,18 @@ namespace SuperPutty.Data
         /// <param name="location">The filename or URL containing the settings</param>
         public static List<SessionData> LoadSessionsFromFile(string location)
         {
+            return LoadSessionsFromFile(location, 0);
+        }
+
+        private static List<SessionData> LoadSessionsFromFile(string location, int depth)
+        {
             List<SessionData> sessions = new List<SessionData>();
+
+            if (depth > 10)
+            {
+                Log.WarnFormat("Maximum collection depth exceeded, location={0}", location);
+                return sessions;
+            }
 
             WorkaroundCygwinBug();
             XmlSerializer s = new XmlSerializer(sessions.GetType());
@@ -489,7 +500,7 @@ namespace SuperPutty.Data
                         collectionName = collectionName.Trim('/');
                     }
 
-                    var sessionsToAdd = LoadSessionsFromFile(collectionLocation);
+                    var sessionsToAdd = LoadSessionsFromFile(collectionLocation, depth + 1);
 
                     sessions.RemoveAt(i);
 
