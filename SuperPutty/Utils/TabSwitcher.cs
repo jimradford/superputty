@@ -51,8 +51,8 @@ namespace SuperPutty.Utils
             ITabSwitchStrategy strategy = Strategies[0];
             try
             {
-                Type t = Type.GetType(typeName);
-                if (t != null)
+                Type t = typeof(ITabSwitchStrategy).Assembly.GetType(typeName);
+                if (t != null && !t.IsAbstract && typeof(ITabSwitchStrategy).IsAssignableFrom(t))
                 {
                     strategy = (ITabSwitchStrategy)Activator.CreateInstance(t);
                 }
