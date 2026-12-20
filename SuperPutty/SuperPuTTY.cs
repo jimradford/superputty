@@ -504,8 +504,12 @@ namespace SuperPutty
 
                         if (!String.IsNullOrEmpty(script))
                         {
-                            ExecuteScriptEventArgs scriptArgs = new ExecuteScriptEventArgs() { Script = script, Handle = panel.AppPanel.AppWindowHandle };
-                            SPSL.BeginExecuteScript(scriptArgs);
+                            // ask before running script from session
+                            if (MessageBox.Show("Run script for session " + session.SessionId + "?", "Run Script", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
+                            {
+                                ExecuteScriptEventArgs scriptArgs = new ExecuteScriptEventArgs() { Script = script, Handle = panel.AppPanel.AppWindowHandle };
+                                SPSL.BeginExecuteScript(scriptArgs);
+                            }
                         }
                     }
                 } catch (InvalidOperationException ex)
