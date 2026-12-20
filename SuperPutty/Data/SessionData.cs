@@ -423,7 +423,7 @@ namespace SuperPutty.Data
             WorkaroundCygwinBug();
             XmlSerializer s = new XmlSerializer(sessions.GetType());
 
-            if (Regex.IsMatch(location, @"^https?:\/\/", RegexOptions.IgnoreCase))
+            if (Regex.IsMatch(location, @"^https:\/\/", RegexOptions.IgnoreCase))
             {
                 try
                 {

@@ -473,7 +473,7 @@ namespace SuperPutty
                         string fileName = session.SPSLFileName;
                         string script = string.Empty;
 
-                        if(Regex.IsMatch(fileName, @"^https?:\/\/", RegexOptions.IgnoreCase))
+                        if(Regex.IsMatch(fileName, @"^https:\/\/", RegexOptions.IgnoreCase))
                         {
                             try
                             {
