@@ -446,7 +446,7 @@ namespace SuperPutty.Data
                         
                         if(!string.IsNullOrEmpty(session.CollectionLocation))
                         {
-                            session.SPSLFileName = new Uri(uri, session.CollectionLocation).ToString();
+                            session.CollectionLocation = new Uri(uri, session.CollectionLocation).ToString();
                         }
                     }
                 }
