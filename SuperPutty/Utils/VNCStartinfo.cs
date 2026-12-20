@@ -45,9 +45,6 @@ namespace SuperPutty.Utils
             if (session.Port != 0)
                 this.Args += "-port=" + session.Port.ToString() + " ";
 
-            if (!String.IsNullOrEmpty(session.Password))
-                this.Args += "-password=\"" + session.Password + "\" ";
-
             if (!String.IsNullOrEmpty(session.ExtraArgs))
                 this.Args += session.ExtraArgs + " ";
 
