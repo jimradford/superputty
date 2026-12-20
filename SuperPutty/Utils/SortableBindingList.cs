@@ -24,6 +24,7 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.Collections;
 using System.Xml.Serialization;
+using System.Xml;
 using System.IO;
 
 namespace SuperPutty.Utils
@@ -159,9 +160,15 @@ namespace SuperPutty.Utils
             if (!string.IsNullOrEmpty(xml))
             {
                 XmlSerializer xs = new XmlSerializer(Items.GetType());
-                using (StringReader reader = new StringReader(xml))
+                XmlReaderSettings settings = new XmlReaderSettings
                 {
-                    var collection = xs.Deserialize(reader) as ICollection<T>;
+                    DtdProcessing = DtdProcessing.Prohibit,
+                    XmlResolver = null
+                };
+                using (StringReader reader = new StringReader(xml))
+                using (XmlReader xmlReader = XmlReader.Create(reader, settings))
+                {
+                    var collection = xs.Deserialize(xmlReader) as ICollection<T>;
                     foreach (T itm in collection)
                     {
                         Add(itm);

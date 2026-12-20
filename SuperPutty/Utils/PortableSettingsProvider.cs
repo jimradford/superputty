@@ -159,13 +159,22 @@ namespace SuperPutty.Utils
                     this.SettingsFilePath = settingsFile;
                     try
                     {
-                        this.settingsXML.Load( settingsFile );
+                        XmlReaderSettings settings = new XmlReaderSettings
+                        {
+                            DtdProcessing = DtdProcessing.Prohibit,
+                            XmlResolver = null
+                        };
+                        using (XmlReader reader = XmlReader.Create(settingsFile, settings))
+                        {
+                            this.settingsXML.Load(reader);
+                        }
                         Log.InfoFormat("Loaded settings from {0}", settingsFile);
                     }
                     catch (Exception)
                     {
                         Log.InfoFormat("Could not load file ({0}), creating settings file", settingsFile);
                         // Create new document
+                        this.settingsXML = new XmlDocument();
                         XmlDeclaration declaration = this.settingsXML.CreateXmlDeclaration("1.0", "utf-8", String.Empty);
                         this.settingsXML.AppendChild(declaration);
 
