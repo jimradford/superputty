@@ -25,6 +25,7 @@ using Microsoft.Win32;
 using WeifenLuo.WinFormsUI.Docking;
 using log4net;
 using System.Xml.Serialization;
+using System.Xml;
 using System.IO;
 using System.Collections;
 using System.ComponentModel;
@@ -422,6 +423,11 @@ namespace SuperPutty.Data
 
             WorkaroundCygwinBug();
             XmlSerializer s = new XmlSerializer(sessions.GetType());
+            XmlReaderSettings settings = new XmlReaderSettings
+            {
+                DtdProcessing = DtdProcessing.Prohibit,
+                XmlResolver = null
+            };
 
             if (Regex.IsMatch(location, @"^https?:\/\/", RegexOptions.IgnoreCase))
             {
@@ -431,8 +437,9 @@ namespace SuperPutty.Data
                     HttpWebRequest req = WebRequest.CreateHttp(uri);
                     var response = req.GetResponse();
                     using (StreamReader r = new StreamReader(response.GetResponseStream()))
+                    using (XmlReader reader = XmlReader.Create(r, settings))
                     {
-                        sessions = (List<SessionData>)s.Deserialize(r);
+                        sessions = (List<SessionData>)s.Deserialize(reader);
                     }
                     Log.InfoFormat("Loaded {0} sessions from {1}", sessions.Count, location);
 
@@ -465,8 +472,9 @@ namespace SuperPutty.Data
                 if (File.Exists(location))
                 {
                     using (StreamReader r = new StreamReader(location))
+                    using (XmlReader reader = XmlReader.Create(r, settings))
                     {
-                        sessions = (List<SessionData>)s.Deserialize(r);
+                        sessions = (List<SessionData>)s.Deserialize(reader);
                     }
                     Log.InfoFormat("Loaded {0} sessions from {1}", sessions.Count, location);
                 }
