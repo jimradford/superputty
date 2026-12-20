@@ -415,7 +415,7 @@ namespace SuperPutty
         {
             string args = "-ls "; // default arguments
             args += !String.IsNullOrEmpty(session.PuttySession) ? "-load \"" + session.PuttySession + "\" " : "";
-            args += !String.IsNullOrEmpty(session.Password) && session.Password.Length > 0 
+            args += !String.IsNullOrEmpty(session.Password) && session.Password.Length > 0 && SuperPuTTY.Settings.AllowPlainTextPuttyPasswordArg
                 ? "-pw " + (includePassword ? session.Password : "XXXXX") + " " 
                 : "";
             args += "-P " + session.Port + " ";
@@ -458,7 +458,7 @@ namespace SuperPutty
                         ? "-load \"" + m_Session.PuttySession + "\" "
                         : "";
                     //args += "-l " + Session.Username + " ";
-                    args += !String.IsNullOrEmpty(m_Session.Password) && m_Session.Password.Length > 0
+                    args += !String.IsNullOrEmpty(m_Session.Password) && m_Session.Password.Length > 0 && SuperPuTTY.Settings.AllowPlainTextPuttyPasswordArg
                         ? "-pw " + m_Session.Password + " "
                         : "";
                     args += "-P " + m_Session.Port + " ";
