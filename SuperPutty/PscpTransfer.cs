@@ -465,7 +465,7 @@ namespace SuperPutty
                     args += "\"" + files[0] + "\" ";
                     args += !String.IsNullOrEmpty(m_Session.Username) ? m_Session.Username + "@" : "";
                     args += m_Session.Host + ":" + target;
-                    Logger.Log("Args: '{0} {1}'", processCopyToRemote.StartInfo.FileName, args);
+                    Logger.Log("Args: '{0} {1}'", processCopyToRemote.StartInfo.FileName, SuperPutty.Utils.CommandLineOptions.replacePassword(args, "XXXXX"));
                     processCopyToRemote.StartInfo.Arguments = args;
                     processCopyToRemote.StartInfo.UseShellExecute = false;
 
