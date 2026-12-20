@@ -728,7 +728,7 @@ namespace SuperPutty
 
             try
             {
-                string themeFolder = Directory.GetCurrentDirectory();
+                string themeFolder = Application.StartupPath;
                 themeFolder = Path.Combine(themeFolder, "themes");
                 themeFolder = Path.Combine(themeFolder, theme);
                 themeFolder = Path.Combine(themeFolder, "icons");
