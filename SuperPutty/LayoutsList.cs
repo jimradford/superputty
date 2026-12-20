@@ -1,6 +1,7 @@
 ﻿using System;
 using System.ComponentModel;
 using System.Drawing;
+using System.IO;
 using System.Windows.Forms;
 using SuperPutty.Data;
 using SuperPutty.Gui;
@@ -134,6 +135,11 @@ namespace SuperPutty
             if (layout != null)
             {
                 error = "Layout exists with same name";
+                return false;
+            }
+            else if (name.IndexOfAny(Path.GetInvalidFileNameChars()) != -1 || name == "." || name == "..")
+            {
+                error = "Invalid character in name";
                 return false;
             }
 
