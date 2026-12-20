@@ -96,8 +96,8 @@ namespace SuperPutty
                 }
             }
 
-            // Register IpcChanncel for single instance support
-            SingleInstanceHelper.RegisterRemotingService();
+            // Register pipe server for single instance support
+            SingleInstanceHelper.RegisterSingleInstanceService();
             WindowEvents = new GlobalWindowEvents();
 
             Log.Info("Initialized");
