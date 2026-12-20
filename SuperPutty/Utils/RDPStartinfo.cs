@@ -42,7 +42,7 @@ namespace SuperPutty.Utils
             this.session = session;
             if (binName.EndsWith("\\wfreerdp.exe"))
             {
-                this.Args = "/cert-ignore /size:1920x1080 +window-drag /disp /workarea /network:wan +auto-reconnect /auto-reconnect-max-retries:0 +bitmap-cache /v:" + session.Host;
+                this.Args = "/size:1920x1080 +window-drag /disp /workarea /network:wan +auto-reconnect /auto-reconnect-max-retries:0 +bitmap-cache /v:" + session.Host;
 
                 if (session.Port != 0)
                     this.Args += ":" + session.Port.ToString() + " ";
