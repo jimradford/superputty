@@ -1827,7 +1827,18 @@ namespace SuperPutty
                                 MessageBoxDefaultButton.Button1,
                                 MessageBoxOptions.DefaultDesktopOnly) == DialogResult.Yes)
                             {
-                                Process.Start(latest.release_url);
+                                Uri releaseUrl;
+                                if (Uri.TryCreate(latest.release_url, UriKind.Absolute, out releaseUrl)
+                                    && releaseUrl.Scheme == Uri.UriSchemeHttps
+                                    && releaseUrl.Host.Equals("github.com", StringComparison.OrdinalIgnoreCase)
+                                    && releaseUrl.AbsolutePath.StartsWith("/jimradford/superputty/releases/", StringComparison.OrdinalIgnoreCase))
+                                {
+                                    Process.Start(releaseUrl.AbsoluteUri);
+                                }
+                                else
+                                {
+                                    Log.WarnFormat("Ignoring invalid release url: {0}", latest.release_url);
+                                }
                             }
                         }
                         else
