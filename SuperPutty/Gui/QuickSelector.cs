@@ -83,7 +83,7 @@ namespace SuperPutty.Gui
 
         string tokenSanitize(string token)
         {
-            return sanitizeChars.Aggregate(token, (current, sanitizeChar) => current.Replace(Convert.ToString(sanitizeChar), ""));
+            return sanitizeChars.Aggregate(token, (current, sanitizeChar) => current.Replace(Convert.ToString(sanitizeChar), "")).Replace("'", "''");
         }
 
         protected override void OnFormClosed(FormClosedEventArgs e)
