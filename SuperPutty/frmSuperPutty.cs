@@ -307,9 +307,7 @@ namespace SuperPutty
 
         private void frmSuperPutty_FormClosing(object sender, FormClosingEventArgs e)
         {
-            // Only ask for confirmation if there are still open session tabs
-            bool hasOpenDocuments = this.DockPanel != null && this.DockPanel.DocumentsCount > 0;
-            if (SuperPuTTY.Settings.ExitConfirmation && !forceClose && hasOpenDocuments)
+            if (SuperPuTTY.Settings.ExitConfirmation && !forceClose)
             {
                 if (MessageBox.Show("Exit SuperPuTTY?", "Confirm Exit", MessageBoxButtons.OKCancel, MessageBoxIcon.Exclamation) == DialogResult.Cancel)
                 {
@@ -1229,7 +1227,7 @@ namespace SuperPutty
                             int handle = hPtr.ToInt32();
                             //Log.InfoFormat("SendCommand: session={0}, command=[{1}], handle={2}", panel.Session.SessionId, command, handle);
 
-                            command.SendToTerminal(handle);
+                            command.WithResolvedVariables(panel.Session).SendToTerminal(handle);
 
                             sent++;                 
                         }
@@ -1894,16 +1892,30 @@ namespace SuperPutty
                 if (scriptlines.Length > 0 
                     && e.IsSPSL)
                 {
+                    List<ctlPuttyPanel> targets = new List<ctlPuttyPanel>();
+                    foreach (IDockContent doc in VisualOrderTabSwitchStrategy.GetDocuments(this.DockPanel))
+                    {
+                        ctlPuttyPanel panel = doc as ctlPuttyPanel;
+                        if (panel == null)
+                        {
+                            continue;
+                        }
+                        if (this.toolStripButtonChooseIconGroup.ImageKey != "" && this.toolStripButtonChooseIconGroup.ImageKey != "stop" && (panel.Session.ImageKey == "" || panel.Session.ImageKey != this.toolStripButtonChooseIconGroup.ImageKey))
+                        {
+                            continue;
+                        }
+                        if (this.sendCommandsDocumentSelector.IsDocumentSelected(panel))
+                        {
+                            targets.Add(panel);
+                        }
+                    }
+
                     new Thread(delegate()
                     {
-                        foreach (string line in scriptlines)
+                        foreach (ctlPuttyPanel panel in targets)
                         {
-                            CommandData command;                                                                                    
-                            SPSL.TryParseScriptLine(line, out command);
-                            if (command != null)
-                            {
-                                TrySendCommandsFromToolbar(command, false);
-                            }
+                            int handle = panel.AppPanel.AppWindowHandle.ToInt32();
+                            SPSL.ExecuteLines(scriptlines, panel.Session, command => command.SendToTerminal(handle));
                         }
                     }).Start();
                 }

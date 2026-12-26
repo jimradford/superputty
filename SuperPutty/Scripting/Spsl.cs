@@ -3,9 +3,12 @@
  */
 
 using System;
+using System.Collections.Generic;
 using System.Linq;
+using System.Text.RegularExpressions;
 using log4net;
 using SuperPutty;
+using SuperPutty.Data;
 using SuperPutty.Utils;
 
 namespace SuperPuTTY.Scripting
@@ -83,6 +86,226 @@ namespace SuperPuTTY.Scripting
             }
         }
 
+        private static readonly Regex VarPattern = new Regex(@"<%=?\s*Var\((.+?)\)\s*%>", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+        private static readonly Regex SplitSuffixPattern = new Regex(@"^(?<key>.+?)\.Split\((?<delim>[^)]+)\)\[(?<index>\d+)\]$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+        private static string GetSessionProperty(SessionData session, string key)
+        {
+            switch (key.Trim().ToLowerInvariant())
+            {
+                case "session.name":
+                    return session.SessionName ?? string.Empty;
+                case "session.id":
+                    return session.SessionId ?? string.Empty;
+                case "session.hostname":
+                case "session.host":
+                    return session.Host ?? string.Empty;
+                case "session.port":
+                    return session.Port.ToString();
+                case "session.proto":
+                case "session.protocol":
+                    return session.Proto.ToString();
+                case "session.username":
+                    return session.Username ?? string.Empty;
+                case "session.puttysession":
+                    return session.PuttySession ?? string.Empty;
+                default:
+                    return null;
+            }
+        }
+
+        /// <summary>Resolve SPSL placeholders such as &lt;%Var(Session.Name)%&gt; or &lt;%Var(Session.Name.Split(--)[1])%&gt; against a session.</summary>
+        public static string ResolveVariables(string text, SessionData session)
+        {
+            if (string.IsNullOrEmpty(text) || session == null)
+            {
+                return text;
+            }
+
+            return VarPattern.Replace(text, match =>
+            {
+                string expr = match.Groups[1].Value.Trim();
+                Match splitMatch = SplitSuffixPattern.Match(expr);
+                if (splitMatch.Success)
+                {
+                    string baseValue = GetSessionProperty(session, splitMatch.Groups["key"].Value);
+                    if (baseValue == null)
+                    {
+                        return match.Value;
+                    }
+
+                    string delim = splitMatch.Groups["delim"].Value;
+                    int index;
+                    if (!int.TryParse(splitMatch.Groups["index"].Value, out index))
+                    {
+                        return match.Value;
+                    }
+
+                    string[] parts = baseValue.Split(new[] { delim }, StringSplitOptions.None);
+                    return (index >= 0 && index < parts.Length) ? parts[index] : string.Empty;
+                }
+
+                string value = GetSessionProperty(session, expr);
+                return value ?? match.Value;
+            });
+        }
+
+        private sealed class IfFrame
+        {
+            public bool ParentActive;
+            public bool BranchMatched;
+            public bool CurrentActive;
+        }
+
+        private static string StripQuotes(string s)
+        {
+            s = s.Trim();
+            if (s.Length >= 2 && ((s[0] == '"' && s[s.Length - 1] == '"') || (s[0] == '\'' && s[s.Length - 1] == '\'')))
+            {
+                return s.Substring(1, s.Length - 2);
+            }
+            return s;
+        }
+
+        private static bool EvaluateAtom(string atom)
+        {
+            atom = atom.Trim();
+            Match m;
+
+            m = Regex.Match(atom, @"^(?<left>.+?)\s+NOT\s+CONTAINS\s+(?<right>.+)$", RegexOptions.IgnoreCase);
+            if (m.Success)
+            {
+                string left = StripQuotes(m.Groups["left"].Value);
+                string right = StripQuotes(m.Groups["right"].Value);
+                return left.IndexOf(right, StringComparison.OrdinalIgnoreCase) < 0;
+            }
+
+            m = Regex.Match(atom, @"^(?<left>.+?)\s+CONTAINS\s+(?<right>.+)$", RegexOptions.IgnoreCase);
+            if (m.Success)
+            {
+                string left = StripQuotes(m.Groups["left"].Value);
+                string right = StripQuotes(m.Groups["right"].Value);
+                return left.IndexOf(right, StringComparison.OrdinalIgnoreCase) >= 0;
+            }
+
+            m = Regex.Match(atom, @"^(?<left>.+?)\s+NOT\s+IN\s*\((?<list>[^)]*)\)$", RegexOptions.IgnoreCase);
+            if (m.Success)
+            {
+                string left = StripQuotes(m.Groups["left"].Value);
+                string[] items = m.Groups["list"].Value.Split(',');
+                return !items.Any(item => string.Equals(left, StripQuotes(item), StringComparison.OrdinalIgnoreCase));
+            }
+
+            m = Regex.Match(atom, @"^(?<left>.+?)\s+IN\s*\((?<list>[^)]*)\)$", RegexOptions.IgnoreCase);
+            if (m.Success)
+            {
+                string left = StripQuotes(m.Groups["left"].Value);
+                string[] items = m.Groups["list"].Value.Split(',');
+                return items.Any(item => string.Equals(left, StripQuotes(item), StringComparison.OrdinalIgnoreCase));
+            }
+
+            m = Regex.Match(atom, @"^(?<left>.+?)\s*!=\s*(?<right>.+)$");
+            if (m.Success)
+            {
+                return !string.Equals(StripQuotes(m.Groups["left"].Value), StripQuotes(m.Groups["right"].Value), StringComparison.OrdinalIgnoreCase);
+            }
+
+            m = Regex.Match(atom, @"^(?<left>.+?)\s*==\s*(?<right>.+)$");
+            if (m.Success)
+            {
+                return string.Equals(StripQuotes(m.Groups["left"].Value), StripQuotes(m.Groups["right"].Value), StringComparison.OrdinalIgnoreCase);
+            }
+
+            return false;
+        }
+
+        /// <summary>Evaluate an IF/ELIF condition expression against a session.</summary>
+        public static bool EvaluateCondition(string condition, SessionData session)
+        {
+            string resolved = ResolveVariables(condition, session);
+            string[] orParts = Regex.Split(resolved, @"\s+OR\s+", RegexOptions.IgnoreCase);
+            foreach (string orPart in orParts)
+            {
+                string[] andParts = Regex.Split(orPart, @"\s+AND\s+", RegexOptions.IgnoreCase);
+                if (andParts.All(EvaluateAtom))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /// <summary>Execute parsed SPSL lines with IF/ELIF/ELSE/ENDIF and variable substitution.</summary>
+        public static void ExecuteLines(string[] scriptlines, SessionData session, Action<CommandData> dispatch)
+        {
+            Stack<IfFrame> stack = new Stack<IfFrame>();
+            foreach (string rawLine in scriptlines)
+            {
+                string line = rawLine.Trim();
+                if (string.IsNullOrEmpty(line) || line.StartsWith("#"))
+                {
+                    continue;
+                }
+
+                if (line.StartsWith("IF ", StringComparison.OrdinalIgnoreCase))
+                {
+                    bool parentActive = stack.Count == 0 || stack.Peek().CurrentActive;
+                    bool cond = parentActive && EvaluateCondition(line.Substring(3), session);
+                    stack.Push(new IfFrame { ParentActive = parentActive, BranchMatched = cond, CurrentActive = cond });
+                    continue;
+                }
+
+                if (line.StartsWith("ELIF ", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (stack.Count > 0)
+                    {
+                        IfFrame top = stack.Peek();
+                        if (!top.ParentActive || top.BranchMatched)
+                        {
+                            top.CurrentActive = false;
+                        }
+                        else
+                        {
+                            bool cond = EvaluateCondition(line.Substring(5), session);
+                            top.BranchMatched = cond;
+                            top.CurrentActive = cond;
+                        }
+                    }
+                    continue;
+                }
+
+                if (string.Equals(line, "ELSE", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (stack.Count > 0)
+                    {
+                        IfFrame top = stack.Peek();
+                        top.CurrentActive = top.ParentActive && !top.BranchMatched;
+                        top.BranchMatched = true;
+                    }
+                    continue;
+                }
+
+                if (string.Equals(line, "ENDIF", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (stack.Count > 0)
+                    {
+                        stack.Pop();
+                    }
+                    continue;
+                }
+
+                if (stack.Count == 0 || stack.Peek().CurrentActive)
+                {
+                    CommandData command;
+                    TryParseScriptLine(line, out command);
+                    if (command != null)
+                    {
+                        dispatch(command.WithResolvedVariables(session));
+                    }
+                }
+            }
+        }
+
         /// <summary>Execute a SPSL script Async</summary>
         /// <param name="scriptArgs">A <seealso cref="ExecuteScriptEventArgs"/> object containing the script to execute and parameters</param>
         public static void BeginExecuteScript(ExecuteScriptEventArgs scriptArgs)
@@ -93,15 +316,8 @@ namespace SuperPuTTY.Scripting
             {
                 new System.Threading.Thread(delegate ()
                 {
-                    foreach (string line in scriptlines)
-                    {
-                        CommandData command;
-                        TryParseScriptLine(line, out command);
-                        if (command != null)
-                        {
-                            command.SendToTerminal(scriptArgs.Handle.ToInt32());                        
-                        }
-                    }
+                    int handle = scriptArgs.Handle.ToInt32();
+                    ExecuteLines(scriptlines, scriptArgs.Session, command => command.SendToTerminal(handle));
                 }).Start();
             }
         }
