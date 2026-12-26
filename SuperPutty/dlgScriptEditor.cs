@@ -94,5 +94,8 @@ namespace SuperPutty
 
         /// <summary>If set to the handle of a window, script will be restricted to the specified session only.</summary>
         public IntPtr Handle { get; set; }
+
+        /// <summary>Optional session metadata used to resolve SPSL variables such as Session.Name.</summary>
+        public SuperPutty.Data.SessionData Session { get; set; }
     }
 }

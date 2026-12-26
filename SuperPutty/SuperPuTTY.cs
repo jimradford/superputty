@@ -504,7 +504,12 @@ namespace SuperPutty
 
                         if (!String.IsNullOrEmpty(script))
                         {
-                            ExecuteScriptEventArgs scriptArgs = new ExecuteScriptEventArgs() { Script = script, Handle = panel.AppPanel.AppWindowHandle };
+                            ExecuteScriptEventArgs scriptArgs = new ExecuteScriptEventArgs()
+                            {
+                                Script = script,
+                                Handle = panel.AppPanel.AppWindowHandle,
+                                Session = session
+                            };
                             SPSL.BeginExecuteScript(scriptArgs);
                         }
                     }
