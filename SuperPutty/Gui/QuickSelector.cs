@@ -42,6 +42,7 @@ namespace SuperPutty.Gui
 
         static string FormatFilterString(string text)
         {
+            // all tokens must match Name or Detail
             return string.Join(" AND ", cleanTokens(text.Split(splitChars))
                 .Select(token => string.Format("([Name] LIKE '%{0}%' OR [Detail] LIKE '%{0}%')", EscapeLikeToken(token))));
         }
@@ -66,6 +67,8 @@ namespace SuperPutty.Gui
 
         static string EscapeLikeToken(string token)
         {
+            // escape quotes and LIKE wildcards so the text is matched literally
+            // '[' must be escaped before the bracket wildcards below are added
             return token
                 .Replace("'", "''")
                 .Replace("[", "[[]")

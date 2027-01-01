@@ -44,6 +44,7 @@ namespace SuperPuttyUnitTests
     [TestFixture]
     public class QuickSelectorFilterTests
     {
+        // run the real filter builder against rows with LIKE special characters
         private static DataView Filter(string text)
         {
             QuickSelectorData data = new QuickSelectorData();
