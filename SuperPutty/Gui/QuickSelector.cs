@@ -10,7 +10,6 @@ namespace SuperPutty.Gui
     public partial class QuickSelector : Form
     {
         private static readonly ILog Log = LogManager.GetLogger(typeof(QuickSelector));
-        private static char[] sanitizeChars = { '*', '[', ',' };
         private static char[] splitChars = { ' ', '.', '*' };
 
         public QuickSelector()
@@ -41,29 +40,13 @@ namespace SuperPutty.Gui
             this.Text = string.Format("{0} [{1}]", this.Options.BaseText, this.DataView.Count);
         }
 
-        string FormatFilterString(string text)
+        static string FormatFilterString(string text)
         {
-            string filter = "";
-
-            int i = 0;
-            int tokenCount = cleanTokens(text.Split(splitChars)).Length;
-
-            foreach (string token in cleanTokens(text.Split(splitChars)))
-            {
-                if (i > 0 && i < tokenCount)
-                {
-                    filter += " AND ";
-                }
-
-                filter += string.Format("([Name] LIKE '%{0}%' OR [Detail] LIKE '%{0}%')", tokenSanitize(token));
-
-                i++;
-            }
-
-            return filter;
+            return string.Join(" AND ", cleanTokens(text.Split(splitChars))
+                .Select(token => string.Format("([Name] LIKE '%{0}%' OR [Detail] LIKE '%{0}%')", EscapeLikeToken(token))));
         }
 
-        string[] cleanTokens(string[] tokens)
+        static string[] cleanTokens(string[] tokens)
         {
             int i = tokens.Count(token => token.Length > 0);
 
@@ -81,9 +64,13 @@ namespace SuperPutty.Gui
             return result;
         }
 
-        string tokenSanitize(string token)
+        static string EscapeLikeToken(string token)
         {
-            return sanitizeChars.Aggregate(token, (current, sanitizeChar) => current.Replace(Convert.ToString(sanitizeChar), ""));
+            return token
+                .Replace("'", "''")
+                .Replace("[", "[[]")
+                .Replace("%", "[%]")
+                .Replace("*", "[*]");
         }
 
         protected override void OnFormClosed(FormClosedEventArgs e)
