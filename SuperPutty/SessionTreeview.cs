@@ -1208,41 +1208,68 @@ namespace SuperPutty
 
         public class SearchFilter
         {
+            private const int RegexTimeoutMs = 250;
+
             public SearchFilter(string mode, string filter)
             {
                 this.Mode = FormUtils.SafeParseEnum(mode, true, SearchMode.CaseSensitive);
-                this.Filter = filter;
-                if (this.Mode == SearchMode.Regex)
+                this.Filter = filter ?? String.Empty;
+                if (this.Mode == SearchMode.Regex && this.Filter.Length > 0)
                 {
                     try
                     {
-                        this.Regex = new Regex(filter);
+                        this.Regex = new Regex(this.Filter, RegexOptions.None, TimeSpan.FromMilliseconds(RegexTimeoutMs));
                     }
-                    catch (Exception ex)
+                    catch (ArgumentException ex)
                     {
-                        Log.Error("Could not parse pattern: " + filter, ex);
+                        Log.Error("Could not parse pattern: " + this.Filter, ex);
                     }
                 }
             }
             public bool IsMatch(SessionData s)
             {
-                if (this.Mode == SearchMode.CaseInSensitive)
+                if (String.IsNullOrEmpty(this.Filter))
                 {
-                    return
-                        (s.SessionName.ToLower().Contains(this.Filter.ToLower())) ||
-                        (s.Host.ToLower().Contains(this.Filter.ToLower()));
+                    return true;
                 }
-                else if (this.Mode == SearchMode.Regex)
+
+                string name = s.SessionName ?? String.Empty;
+                string host = s.Host ?? String.Empty;
+                string path = s.SessionId ?? String.Empty;
+
+                if (this.Mode == SearchMode.Regex)
                 {
-                    return this.Regex != null ? this.Regex.IsMatch(s.SessionName) : true;
+                    if (this.Regex == null)
+                    {
+                        return false;
+                    }
+                    try
+                    {
+                        return
+                            this.Regex.IsMatch(name) ||
+                            this.Regex.IsMatch(host) ||
+                            this.Regex.IsMatch(path);
+                    }
+                    catch (RegexMatchTimeoutException ex)
+                    {
+                        Log.Warn("Search regex timed out: " + this.Filter, ex);
+                        this.Regex = null;
+                        return false;
+                    }
                 }
-                else
-                {
-                    // case sensitive
-                    return
-                        s.SessionName.Contains(this.Filter) ||
-                        s.Host.Contains(this.Filter);
-                }
+
+                StringComparison comparison = this.Mode == SearchMode.CaseInSensitive
+                    ? StringComparison.OrdinalIgnoreCase
+                    : StringComparison.Ordinal;
+
+                return
+                    Contains(name, comparison) ||
+                    Contains(host, comparison) ||
+                    Contains(path, comparison);
+            }
+            private bool Contains(string source, StringComparison comparison)
+            {
+                return source.IndexOf(this.Filter, comparison) >= 0;
             }
             public SearchMode Mode { get; set; }
             public string Filter { get; set; }
