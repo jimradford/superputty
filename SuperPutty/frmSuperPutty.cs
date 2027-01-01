@@ -145,16 +145,6 @@ namespace SuperPutty
             SuperPuTTY.ReportStatus("Ready");
 
 
-            // Check for updates if enabled. (disabled if compiled with DEBUG)
-            if (SuperPuTTY.Settings.AutoUpdateCheck)
-            {
-#if DEBUG
-                Log.Info("Automatic Update Check Disabled in DEBUG mode");
-#else
-                Log.Info("Checking for updates");
-                this.checkForUpdatesToolStripMenuItem_Click(this, new EventArgs());
-#endif
-            }
             // Hook into LayoutChanging/Changed
             SuperPuTTY.LayoutChanging += new EventHandler<LayoutChangedEventArgs>(SuperPuTTY_LayoutChanging);
 
@@ -262,6 +252,23 @@ namespace SuperPutty
         void UpdateWindowText(string text)
         {
             this.Text = string.Format("SuperPuTTY - {0}", text);
+        }
+
+        protected override void OnShown(EventArgs e)
+        {
+            base.OnShown(e);
+
+            // Check for updates after the form is shown so startup isn't delayed.
+            // Disabled if compiled with DEBUG.
+            if (SuperPuTTY.Settings.AutoUpdateCheck)
+            {
+#if DEBUG
+                Log.Info("Automatic Update Check Disabled in DEBUG mode");
+#else
+                Log.Info("Checking for updates");
+                this.checkForUpdatesToolStripMenuItem_Click(this, new EventArgs());
+#endif
+            }
         }
 
         private void frmSuperPutty_Load(object sender, EventArgs e)
