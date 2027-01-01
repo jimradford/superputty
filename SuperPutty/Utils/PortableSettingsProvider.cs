@@ -132,6 +132,7 @@ namespace SuperPutty.Utils
             // Create new collection of values
             SettingsPropertyValueCollection values = new SettingsPropertyValueCollection();
 
+            // get root and machine nodes once instead of running XPath for every setting
             XmlNode rootNode = SettingsXML.SelectSingleNode(SettingsRoot);
             XmlNode hostNode = rootNode != null ? rootNode.SelectSingleNode(GetHostName()) : null;
 
@@ -187,6 +188,7 @@ namespace SuperPutty.Utils
 
             try
             {
+                // roaming settings are stored under the root, machine settings under the machine name node
                 XmlNode node = null;
                 if (UseRoamingSettings(setting))
                 {
