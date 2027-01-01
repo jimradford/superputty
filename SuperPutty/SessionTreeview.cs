@@ -1208,6 +1208,7 @@ namespace SuperPutty
 
         public class SearchFilter
         {
+            // timeout so a bad pattern doesn't freeze the UI
             private const int RegexTimeoutMs = 250;
 
             public SearchFilter(string mode, string filter)
@@ -1228,17 +1229,21 @@ namespace SuperPutty
             }
             public bool IsMatch(SessionData s)
             {
+                // empty filter matches everything
                 if (String.IsNullOrEmpty(this.Filter))
                 {
                     return true;
                 }
 
+                // SessionId is the full folder path (Folder/Subfolder/Name), so matching it
+                // keeps the sessions under a matching folder visible
                 string name = s.SessionName ?? String.Empty;
                 string host = s.Host ?? String.Empty;
                 string path = s.SessionId ?? String.Empty;
 
                 if (this.Mode == SearchMode.Regex)
                 {
+                    // invalid or timed out pattern matches nothing
                     if (this.Regex == null)
                     {
                         return false;
@@ -1258,6 +1263,7 @@ namespace SuperPutty
                     }
                 }
 
+                // avoid ToLower allocations for every session check
                 StringComparison comparison = this.Mode == SearchMode.CaseInSensitive
                     ? StringComparison.OrdinalIgnoreCase
                     : StringComparison.Ordinal;
