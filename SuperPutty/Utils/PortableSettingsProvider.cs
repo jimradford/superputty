@@ -132,13 +132,16 @@ namespace SuperPutty.Utils
             // Create new collection of values
             SettingsPropertyValueCollection values = new SettingsPropertyValueCollection();
 
+            XmlNode rootNode = SettingsXML.SelectSingleNode(SettingsRoot);
+            XmlNode hostNode = rootNode != null ? rootNode.SelectSingleNode(GetHostName()) : null;
+
             // Iterate through the settings to be retrieved
             foreach (SettingsProperty setting in collection)
             {
                 SettingsPropertyValue value = new SettingsPropertyValue(setting)
                 {
                     IsDirty = true,
-                    SerializedValue = GetValue(setting)
+                    SerializedValue = GetValue(setting, rootNode, hostNode)
                 };
                 values.Add(value);
             }
@@ -178,35 +181,33 @@ namespace SuperPutty.Utils
             }
         }
 
-        private string GetValue(SettingsProperty setting)
+        private string GetValue(SettingsProperty setting, XmlNode rootNode, XmlNode hostNode)
         {
-            string value = setting.DefaultValue.ToString();
+            string defaultValue = setting.DefaultValue != null ? setting.DefaultValue.ToString() : String.Empty;
 
             try
             {
+                XmlNode node = null;
                 if (UseRoamingSettings(setting))
                 {
-                    XmlNode node = SettingsXML.SelectSingleNode(SettingsRoot + "/" + setting.Name);
-                    
-                    if (node == null)
+                    node = rootNode != null ? rootNode[setting.Name] : null;
+                    if (node == null && hostNode != null)
                     {
                         // try go by host...backwards compatibility
-                        node = SettingsXML.SelectSingleNode(SettingsRoot + "/" + GetHostName() + "/" + setting.Name);
+                        node = hostNode[setting.Name];
                     }
-
-                    value = node != null ? (node.InnerText ?? String.Empty) : setting.DefaultValue.ToString();
                 }
-                else
+                else if (hostNode != null)
                 {
-                    value = SettingsXML.SelectSingleNode(SettingsRoot + "/" + GetHostName() + "/" + setting.Name).InnerText;
+                    node = hostNode[setting.Name];
                 }
+
+                return node != null ? (node.InnerText ?? String.Empty) : defaultValue;
             }
             catch (Exception)
             {
-                value = setting.DefaultValue != null ? setting.DefaultValue.ToString() : String.Empty;
+                return defaultValue;
             }
-
-            return value;
         }
 
         private void SetValue(SettingsPropertyValue propVal)
