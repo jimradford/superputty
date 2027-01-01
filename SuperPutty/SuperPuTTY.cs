@@ -41,7 +41,7 @@ namespace SuperPutty
             Log.InfoFormat($"Initializing.  Version={Version}, UserSettings={Settings.SettingsFilePath}, SettingsFolder={Settings.SettingsFolder}");
 
             Images = LoadImageList("default", false);
-            ImagesWithStop = LoadImageList("default", true);
+            ImagesWithStop = CreateImageListWithStop(Images);
 
             if (!IsFirstRun)
             {
@@ -756,6 +756,21 @@ namespace SuperPutty
             }
 
 
+            return imgIcons;
+        }
+
+        private static ImageList CreateImageListWithStop(ImageList images)
+        {
+            ImageList imgIcons = new ImageList
+            {
+                ImageSize = images.ImageSize,
+                ColorDepth = images.ColorDepth
+            };
+            imgIcons.Images.Add("stop", Resources.stop);
+            foreach (string key in images.Images.Keys)
+            {
+                imgIcons.Images.Add(key, images.Images[key]);
+            }
             return imgIcons;
         }
 
