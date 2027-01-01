@@ -759,6 +759,8 @@ namespace SuperPutty
             return imgIcons;
         }
 
+        // reuse the loaded tree icons for the toolbar list instead of reading the theme
+        // folder again
         private static ImageList CreateImageListWithStop(ImageList images)
         {
             ImageList imgIcons = new ImageList
