@@ -73,6 +73,23 @@ namespace SuperPutty.Utils
             this.Delay = delay;
         }
 
+        /// <summary>Return a copy of this command with any SPSL variables resolved for the given session.</summary>
+        public CommandData WithResolvedVariables(SuperPutty.Data.SessionData session)
+        {
+            if (session == null || string.IsNullOrEmpty(this.Command))
+            {
+                return this;
+            }
+
+            string resolved = global::SuperPuTTY.Scripting.SPSL.ResolveVariables(this.Command, session);
+            if (string.Equals(resolved, this.Command, StringComparison.Ordinal))
+            {
+                return this;
+            }
+
+            return new CommandData(resolved, this.KeyData, this.Delay);
+        }
+
         /// <summary>Send commands and keystrokes to the specified session</summary>
         /// <param name="handle">The Windows Handle to send to</param>
         public void SendToTerminal(int handle)

@@ -1229,7 +1229,7 @@ namespace SuperPutty
                             int handle = hPtr.ToInt32();
                             //Log.InfoFormat("SendCommand: session={0}, command=[{1}], handle={2}", panel.Session.SessionId, command, handle);
 
-                            command.SendToTerminal(handle);
+                            command.WithResolvedVariables(panel.Session).SendToTerminal(handle);
 
                             sent++;                 
                         }
