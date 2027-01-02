@@ -4,8 +4,10 @@
 
 using System;
 using System.Linq;
+using System.Text.RegularExpressions;
 using log4net;
 using SuperPutty;
+using SuperPutty.Data;
 using SuperPutty.Utils;
 
 namespace SuperPuTTY.Scripting
@@ -83,6 +85,70 @@ namespace SuperPuTTY.Scripting
             }
         }
 
+        private static readonly Regex VarPattern = new Regex(@"<%=?\s*Var\((.+?)\)\s*%>", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+        private static readonly Regex SplitSuffixPattern = new Regex(@"^(?<key>.+?)\.Split\((?<delim>[^)]+)\)\[(?<index>\d+)\]$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+        private static string GetSessionProperty(SessionData session, string key)
+        {
+            switch (key.Trim().ToLowerInvariant())
+            {
+                case "session.name":
+                    return session.SessionName ?? string.Empty;
+                case "session.id":
+                    return session.SessionId ?? string.Empty;
+                case "session.hostname":
+                case "session.host":
+                    return session.Host ?? string.Empty;
+                case "session.port":
+                    return session.Port.ToString();
+                case "session.proto":
+                case "session.protocol":
+                    return session.Proto.ToString();
+                case "session.username":
+                    return session.Username ?? string.Empty;
+                case "session.puttysession":
+                    return session.PuttySession ?? string.Empty;
+                default:
+                    return null;
+            }
+        }
+
+        /// <summary>Resolve SPSL placeholders such as &lt;%Var(Session.Name)%&gt; or &lt;%Var(Session.Name.Split(--)[1])%&gt; against a session.</summary>
+        public static string ResolveVariables(string text, SessionData session)
+        {
+            if (string.IsNullOrEmpty(text) || session == null)
+            {
+                return text;
+            }
+
+            return VarPattern.Replace(text, match =>
+            {
+                string expr = match.Groups[1].Value.Trim();
+                Match splitMatch = SplitSuffixPattern.Match(expr);
+                if (splitMatch.Success)
+                {
+                    string baseValue = GetSessionProperty(session, splitMatch.Groups["key"].Value);
+                    if (baseValue == null)
+                    {
+                        return match.Value;
+                    }
+
+                    string delim = splitMatch.Groups["delim"].Value;
+                    int index;
+                    if (!int.TryParse(splitMatch.Groups["index"].Value, out index))
+                    {
+                        return match.Value;
+                    }
+
+                    string[] parts = baseValue.Split(new[] { delim }, StringSplitOptions.None);
+                    return (index >= 0 && index < parts.Length) ? parts[index] : string.Empty;
+                }
+
+                string value = GetSessionProperty(session, expr);
+                return value ?? match.Value;
+            });
+        }
+
         /// <summary>Execute a SPSL script Async</summary>
         /// <param name="scriptArgs">A <seealso cref="ExecuteScriptEventArgs"/> object containing the script to execute and parameters</param>
         public static void BeginExecuteScript(ExecuteScriptEventArgs scriptArgs)
@@ -99,7 +165,7 @@ namespace SuperPuTTY.Scripting
                         TryParseScriptLine(line, out command);
                         if (command != null)
                         {
-                            command.SendToTerminal(scriptArgs.Handle.ToInt32());                        
+                            command.WithResolvedVariables(scriptArgs.Session).SendToTerminal(scriptArgs.Handle.ToInt32());
                         }
                     }
                 }).Start();
